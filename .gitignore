@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Keep local retail data and generated exports private.
+*.csv
+!/data/sales.csv
+!/data/samples/*.csv
+!/tests/fixtures/*.csv
+/data/private/
+/uploads/
+/exports/
+.env.*
+!.env.example
+.DS_Store

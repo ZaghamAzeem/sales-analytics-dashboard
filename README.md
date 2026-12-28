@@ -1,2 +1,160 @@
-# sales-analytics-dashboard
-Interactive sales analytics dashboard developed using Python and Streamlit
+# Sales Analytics Dashboard
+
+This local Streamlit app turns a retail sales CSV into a report on revenue, units sold,
+transactions and the products generating the most revenue. It runs without a database,
+cloud account, paid API or Codex session.
+
+## Features
+
+- Validate a sales file and identify invalid fields before calculating results.
+- Review four KPI cards, a product revenue bar chart and a daily revenue line chart.
+- Filter the report by product and date, inspect individual sales and export the selection.
+- Customize the company name and currency display for the current session.
+
+## Technology stack
+
+Python 3.12 runs the application. Streamlit serves the interface, Pandas processes
+sales records and Matplotlib renders the charts. The test suite uses pytest,
+unittest and Streamlit AppTest. See [runtime dependencies](requirements.txt)
+and [development dependencies](requirements-dev.txt) for pinned versions.
+
+## Using the dashboard
+
+Use **Load sample data** to explore the fictional retail sales in PKR or upload a UTF-8 CSV
+up to 10 MiB. The sidebar accepts both header formats shown under **CSV format**.
+Choose products and an inclusive date range to update all cards, charts and records.
+An empty product selection includes every product. Use **Reset filters** to start over.
+
+Under **Settings**, change the company name or currency label for this session.
+Changing labels does not convert prices. **Download CSV** exports matching rows
+in source order with calculated revenue. Extra columns are omitted and formula-like
+text is prefixed with an apostrophe. Data is held in session memory only.
+
+The sample should show **PKR 119,600**, 18 units, four transactions and Monitor
+as the revenue leader. Each row's revenue is quantity multiplied by unit price.
+
+## Installation
+
+From the project root, create and activate a Python 3.12 virtual environment.
+If you already have one, run only the activation command.
+
+**macOS or Linux**
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+```
+
+**Windows PowerShell**
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+Install the application packages in the active environment.
+
+```sh
+python -m pip install -r requirements.txt
+```
+
+## Start the application
+
+Run this from the project root so Streamlit loads the project configuration.
+
+```sh
+python -m streamlit run app.py --server.address=127.0.0.1
+```
+
+Open the URL printed in the terminal, usually http://127.0.0.1:8501.
+Stop the server with Ctrl+C. For future sessions, reactivate the environment
+and repeat the startup command.
+
+## Testing
+
+Install the development dependencies and run the full suite from the project root.
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pip check
+python -m pytest -q
+```
+
+Pytest also discovers the unittest cases. See the [QA report](TEST_REPORT.md)
+for expected results and separate browser checks.
+
+## Directory structure
+
+```text
+sales-analytics-dashboard/
+├── app.py                  Streamlit entry point
+├── .streamlit/config.toml  Theme and upload limit
+├── dashboard/
+│   ├── ui/                 Controls, charts and records
+│   ├── validation/         CSV parsing and field checks
+│   └── processing/         Calculations, filters and CSV export
+├── data/
+│   ├── sales.csv           Fictional retail sample
+│   └── samples/sales.csv   Receipt sample
+├── tests/                  Automated checks and invalid CSV fixtures
+├── docs/                   Design and acceptance documents
+├── requirements.txt        Runtime packages
+├── requirements-dev.txt    Runtime and testing packages
+├── AGENTS.md               Development conventions
+└── TEST_REPORT.md          QA results
+```
+
+See the [requirements](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md),
+[implementation plan](docs/IMPLEMENTATION_PLAN.md) and [acceptance criteria](docs/ACCEPTANCE_CRITERIA.md).
+
+## CSV formats
+
+Use one of these case-sensitive header sets. Dates use YYYY-MM-DD.
+
+```csv
+Date,Product,Quantity,Unit Price
+```
+
+```csv
+transaction_id,date,product,quantity,unit_price
+```
+
+[Sales data](data/sales.csv) uses Pakistani rupees (PKR) for unit prices.
+The [invalid test files](tests/fixtures/) use the same format with one type
+of error per file.
+
+The four-column sample counts one transaction per row. The five-column
+receipt format counts distinct transaction IDs. Both use positive integer
+quantities and nonnegative prices with up to two decimal places.
+
+## Run the sample without Streamlit
+
+Run this Python example from the repository root. Validation raises
+`ValueError` for invalid files. Internal monetary columns ending in
+`_minor` hold integer paise. Summary functions return amounts in rupees.
+
+```python
+from dashboard.validation.sales import load_sales
+from dashboard.processing import sales
+
+lines = sales.calculate_revenue(load_sales("data/sales.csv"))
+products = sales.revenue_by_product(lines)
+print("Revenue (PKR)", sales.total_revenue(lines))
+print("Units", sales.total_units_sold(lines))
+print("Transactions", sales.transaction_count(lines))
+print("Top products", sales.top_products(products))
+for group in (products, sales.daily_revenue(lines)):
+    for label, amount in group.items():
+        print(label, amount)
+```
+
+## Known limitations
+
+- Upload one UTF-8 CSV up to 10 MiB. A rejected file must be corrected before analysis.
+- Use one currency per file. Display settings do not perform currency conversion.
+- Retail files without receipt IDs cannot distinguish multiple lines on one receipt.
+- Returns and negative prices are unsupported. Missing sales dates appear as gaps.
+- A new session or server restart requires re-uploading data. The app has no built-in
+  authentication. Keep it local unless access controls are provided separately.
+- Browser QA covered desktop Chromium. Mobile layouts and concurrent workloads remain unverified.
+- Matplotlib may emit NumPy date deprecation warnings during tests.

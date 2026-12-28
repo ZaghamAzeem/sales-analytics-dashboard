@@ -1,0 +1,6 @@
+transaction_id,date,product,quantity,unit_price
+003,2026-01-03,Tea,1,2.50
+001,2026-01-01,Tea,2,2.50
+001,2026-01-01,Coffee,1,6.00
+002,2026-01-02,Coffee,2,6.00
+004,2026-01-03,Juice,3,0.10
