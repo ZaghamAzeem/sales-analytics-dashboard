@@ -1,4 +1,6 @@
-# Sales Analytics Dashboard
+# Sales Analytics Dashboard 2.0
+
+[Version history](CHANGELOG.md)
 
 This local Streamlit app turns a retail sales CSV into a report on revenue, units sold,
 transactions and the products generating the most revenue. It runs without a database,
@@ -9,6 +11,7 @@ cloud account, paid API or Codex session.
 - Validate a sales file and identify invalid fields before calculating results.
 - Review four KPI cards, a product revenue bar chart and a daily revenue line chart.
 - Filter the report by product and date, inspect individual sales and export the selection.
+- Compare filtered revenue with an optional target and see the shortfall or excess.
 - Customize the company name and currency display for the current session.
 
 ## Technology stack
@@ -25,13 +28,26 @@ up to 10 MiB. The sidebar accepts both header formats shown under **CSV format**
 Choose products and an inclusive date range to update all cards, charts and records.
 An empty product selection includes every product. Use **Reset filters** to start over.
 
-Under **Settings**, change the company name or currency label for this session.
+Under **Settings**, set the company name, currency label and optional revenue
+target for this session. Enter a positive amount such as `150,000.00` and press
+Enter. Clear it to hide the comparison. Invalid targets leave sales reports usable.
+Filters update actual revenue, achievement, remaining and excess amounts against
+the same target. The bar fills at 100% while the percentage can exceed 100%.
+Resetting filters keeps settings. A new session restores defaults.
 Changing labels does not convert prices. **Download CSV** exports matching rows
 in source order with calculated revenue. Extra columns are omitted and formula-like
 text is prefixed with an apostrophe. Data is held in session memory only.
 
 The sample should show **PKR 119,600**, 18 units, four transactions and Monitor
 as the revenue leader. Each row's revenue is quantity multiplied by unit price.
+
+### Try the target panel
+
+Load the sample and enter a target of 150,000. Actual revenue of 119,600
+gives **79.73%** achievement and **30,400** remaining. Change the target to
+100,000 to see **119.60%** and **19,600** exceeded. Filter to Keyboard to
+see 20,000 of that same 100,000 target. With no matches, actual revenue is
+zero and the full target remains. The CSV still contains only matching sales.
 
 ## Installation
 
@@ -80,8 +96,14 @@ python -m pip check
 python -m pytest -q
 ```
 
-Pytest also discovers the unittest cases. See the [QA report](TEST_REPORT.md)
-for expected results and separate browser checks.
+Pytest includes the original unittest cases. Version 2.0 adds 13 revenue target
+cases and two Streamlit AppTest scenarios covering filters, session settings,
+invalid input and recovery. The [original QA report](TEST_REPORT.md) describes
+the earlier baseline.
+
+For a broader review in Codex, invoke `$dashboard-qa` from this repository.
+The [QA skill](.agents/skills/dashboard-qa/SKILL.md) checks the application
+and writes a Markdown report. It does not push or deploy.
 
 ## Directory structure
 
@@ -101,7 +123,7 @@ sales-analytics-dashboard/
 ├── requirements.txt        Runtime packages
 ├── requirements-dev.txt    Runtime and testing packages
 ├── AGENTS.md               Development conventions
-└── TEST_REPORT.md          QA results
+└── TEST_REPORT.md          Original QA results
 ```
 
 See the [requirements](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md),
@@ -148,7 +170,23 @@ for group in (products, sales.daily_revenue(lines)):
         print(label, amount)
 ```
 
+## Revenue targets in Python
+
+Call `sales.analyze_revenue_target(119_600, 150_000)` using the import above.
+Supply both amounts in the same major currency units as integers, floats or
+`Decimal` values. A missing, nonnumeric, nonfinite or nonpositive target raises
+`ValueError`. The result exposes `achievement_percent` (79.73 when displayed
+to two decimals), `remaining` (30400), `exceeded_by` (0) and `status`
+(`below_target`, `achieved` at equality, or `exceeded`). Percentages can exceed
+100.
+
 ## Known limitations
+
+- Near a target, two-decimal rounding can show 100.00% while the status
+  remains **Below target**. Check the status and remaining amount. The progress
+  bar can also understate an exact whole percentage by one point.
+- Extremely large amounts can exceed decimal precision and lose cents.
+- At 45 or more dates, multi-day chart segments omit point markers.
 
 - Upload one UTF-8 CSV up to 10 MiB. A rejected file must be corrected before analysis.
 - Use one currency per file. Display settings do not perform currency conversion.

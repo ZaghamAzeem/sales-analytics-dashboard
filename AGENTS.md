@@ -1,30 +1,42 @@
 # Sales Analytics Dashboard development guide
 
-## Local workflow
+## Architecture
 
-Work from the repository root using Python 3.12. Follow README.md to create and
-activate .venv. Install dependencies with `python -m pip install -r requirements.txt`.
-Start the app with `python -m streamlit run app.py`. Keep local execution independent
-of Codex, AWS credentials and external services.
+- Keep `app.py` as the entry point. Put Streamlit widgets, session handling and charts in `dashboard/ui/`.
+- Keep CSV checks in `dashboard/validation/` and business logic, calculations and exports in `dashboard/processing/`. Both packages must work without Streamlit.
+- Avoid unnecessary dependencies. Pin new runtime dependencies in `requirements.txt`.
 
-## Component boundaries
+## Coding
 
-- Read docs/REQUIREMENTS.md and docs/ACCEPTANCE_CRITERIA.md before changing behavior.
-  Follow docs/ARCHITECTURE.md and the scope of the requested implementation phase.
-- Keep app.py as the entry point. Put Streamlit widgets, session handling and
-  Matplotlib presentation in dashboard/ui/.
-- Keep CSV structure and field checks in dashboard/validation/. Put data
-  transformations, calculations and exports in dashboard/processing/.
-  Both packages should work independently of Streamlit.
-- Keep uploaded records in session memory. Never log sales rows or commit
-  customer files, credentials or local configuration secrets.
-- Use synthetic data in data/samples/ and tests/fixtures/. Keep the reference
-  CSV aligned with the acceptance criteria.
-- Pin new runtime dependencies in requirements.txt and document setup changes.
+- Write readable, maintainable Python 3.12. Use meaningful function and variable names.
+- Keep functions focused. Add comments to explain non-obvious logic or decisions.
 
-## Verification
+## Testing
 
-Add focused unittest cases under tests/ for changed behavior. Use Streamlit AppTest
-for the interface. Run `python -m unittest discover -s tests -v` and
-`python -m pip check`. For interface changes, verify startup and check the affected
-screen. Review Git status for accidental data files and report any untested paths.
+- Preserve existing functionality. Run relevant tests after every code change.
+- Add focused tests under `tests/`. For UI changes, use Streamlit AppTest and verify startup and the affected screen.
+- Run the full suite with `python -m pytest -q` and check dependencies with `python -m pip check`.
+- Report failures and untested paths. Never claim that unexecuted tests passed.
+
+## Security
+
+- Never hardcode API keys or passwords. Never expose confidential information in code, logs, commits or reports.
+- Keep uploaded records in session memory only. Never log sales rows or commit customer files.
+- Use fictional data for development and testing. Keep sample data aligned with the acceptance criteria.
+
+## Deployment
+
+- The app must run locally without Codex, AWS credentials or external services.
+- Follow `README.md` for setup. From the repository root, run `python -m streamlit run app.py`.
+- Obtain explicit approval before deploying externally.
+
+## Git
+
+- Use feature branches for significant changes.
+- Review `git status` and `git diff --staged` before committing. Check for unintended files and secrets.
+- Request and receive approval before pushing.
+
+## Documentation
+
+- Before changing behavior, read `docs/REQUIREMENTS.md` and `docs/ACCEPTANCE_CRITERIA.md`. Follow `docs/ARCHITECTURE.md` and the approved scope.
+- Update `README.md` and relevant documentation whenever functionality or setup changes.

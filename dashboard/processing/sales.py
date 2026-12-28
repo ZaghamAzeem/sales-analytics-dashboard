@@ -1,5 +1,6 @@
 """Sales calculations for validated rows. Public monetary results use major units."""
 
+from dataclasses import dataclass
 from decimal import Decimal
 
 import pandas as pd
@@ -85,3 +86,64 @@ def export_csv(table):
             "unit_price": "Unit Price", "revenue": "Revenue",
         })
     return safe.to_csv(index=False).encode("utf-8")
+
+
+type Amount = int | float | Decimal
+
+
+@dataclass(frozen=True)
+class RevenueTargetAnalysis:
+    achievement_percent: Decimal
+    remaining: Decimal
+    exceeded_by: Decimal
+    status: str
+
+
+def _amounts(actual: Amount, target: Amount) -> tuple[Decimal, Decimal]:
+    """Normalize major currency units without introducing binary float noise."""
+    def normalize(value, name):
+        if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+            raise ValueError(f"{name} must be numeric")
+        amount = Decimal(str(value))
+        if not amount.is_finite():
+            raise ValueError(f"{name} must be finite")
+        return amount
+
+    goal = normalize(target, "target")
+    if goal <= 0:
+        raise ValueError("target must be positive")
+    return normalize(actual, "actual"), goal
+
+
+def achievement_percentage(actual: Amount, target: Amount) -> Decimal:
+    """Return uncapped percentage points, leaving display rounding to the caller."""
+    revenue, goal = _amounts(actual, target)
+    return revenue * 100 / goal
+
+
+def remaining_target(actual: Amount, target: Amount) -> Decimal:
+    revenue, goal = _amounts(actual, target)
+    return max(goal - revenue, Decimal(0))
+
+
+def revenue_exceeding_target(actual: Amount, target: Amount) -> Decimal:
+    revenue, goal = _amounts(actual, target)
+    return max(revenue - goal, Decimal(0))
+
+
+def target_status(actual: Amount, target: Amount) -> str:
+    """Compare amounts directly because a rounded percentage can mask a shortfall."""
+    revenue, goal = _amounts(actual, target)
+    if revenue < goal:
+        return "below_target"
+    return "exceeded" if revenue > goal else "achieved"
+
+
+def analyze_revenue_target(actual: Amount, target: Amount) -> RevenueTargetAnalysis:
+    """Compare actual revenue and a positive target in the same currency."""
+    return RevenueTargetAnalysis(
+        achievement_percent=achievement_percentage(actual, target),
+        remaining=remaining_target(actual, target),
+        exceeded_by=revenue_exceeding_target(actual, target),
+        status=target_status(actual, target),
+    )

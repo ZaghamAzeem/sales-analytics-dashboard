@@ -2,6 +2,7 @@ import streamlit as st
 
 from dashboard.processing import sales
 from dashboard.ui.charts import chart
+from dashboard.ui.targets import render_settings, show_target
 from dashboard.ui.upload import render_upload, reset_filters
 
 
@@ -23,10 +24,10 @@ def filters(lines):
     return sales.filter_sales(lines, products, *dates)
 
 
-def show_metrics(rows, products, currency):
+def show_metrics(rows, products, currency, actual):
     leaders = sales.top_products(products)
     cards = [
-        ("Total revenue", f"{currency} {sales.total_revenue(rows):,.2f}", "payments"),
+        ("Actual revenue", f"{currency} {actual:,.2f}", "payments"),
         ("Total units sold", f"{sales.total_units_sold(rows):,}", "inventory_2"),
         ("Total transactions", f"{sales.transaction_count(rows):,}", "receipt_long"),
         ("Top product by revenue", ", ".join(leaders) or "—", "emoji_events"),
@@ -89,11 +90,8 @@ def render_dashboard():
         lines = render_upload()
         rows = filters(lines) if lines is not None else None
         st.divider()
-        with st.expander("Settings", icon=":material/settings:"):
-            company = st.text_input("Company name", "Retail Company", max_chars=60)
-            currency = st.selectbox("Currency display", ["PKR", "USD", "EUR", "GBP", "AED", "INR"],
-                                    help="Changes labels only. No exchange rates are applied.")
-    st.subheader(company.strip() or "Retail Company", anchor=False)
+        company, currency, target = render_settings()
+    st.subheader(company, anchor=False)
     st.title("Sales Analytics Dashboard")
     if lines is None:
         with st.container(border=True):
@@ -112,7 +110,10 @@ def render_dashboard():
     if st.session_state.sample and currency != "PKR":
         st.caption(f"Sample prices are in PKR. {currency} changes the label only, without conversion.")
     products = sales.revenue_by_product(rows)
-    show_metrics(rows, products, currency)
+    actual = sales.total_revenue(rows)
+    show_metrics(rows, products, currency, actual)
+    if target is not None:
+        show_target(actual, target, currency)
     if rows.empty:
         st.info("No sales match this selection. Widen the date range or reset the filters.")
     else:
