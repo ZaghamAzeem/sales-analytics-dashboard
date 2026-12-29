@@ -68,3 +68,78 @@ Docker reported healthy, HTTP returned 200 and `ok`, and PID 1 ran as UID
 10001. Host and container pip checks passed. Logs displayed and cleanup
 removed the test container. This check did not repeat browser QA or the
 file inventory. Hosted triggers and runner behavior remain untested.
+
+## BuildKit optimization comparison against b6af13c
+
+Local rootless Docker with VFS storage, one run per case. The baseline came
+from a Git archive. Both builds resolved the same Python 3.12.14 slim digest
+and used the host CA bundle through the build-only `pip_ca` secret. Each
+layer-cache bypass (`--no-cache`) was followed by an unchanged rebuild on
+the same builder. The pip mount was new for the optimized build. These were
+not fresh machines. Host test setup overlapped part of the baseline build.
+
+| Measurement | Original | Optimized |
+| --- | ---: | ---: |
+| Image size in bytes (Docker inspect) | 671,458,413 | 671,458,413 |
+| Build without layer reuse | 99.550 s | 79.135 s |
+| Unchanged rebuild | 1.352 s | 1.077 s |
+| From docker run invocation to HTTP 200 and ok | 24.028 s | 39.573 s |
+
+Timing includes local storage and scheduling overhead. VFS copies image
+files during container creation. These individual timings cannot establish
+a repeatable speedup or startup regression.
+
+Both containers reached healthy on separate ephemeral loopback ports.
+Startup logs showed Streamlit serving normally. PID 1 effective UID was
+10001. Both passed pip check, had matching pip freeze output and contained
+exactly the 14 allowed files under /app. Streamlit AppTest inside each
+container verified the sample total of 119,600, targets above and below
+filtered revenue, settings and filters. A separate CSV check verified
+the revenue header and sample row count. Both exited with code 0 after
+docker stop and were removed. Browser download interaction was not retested.
+
+Host pip check and 42 tests passed with 52 warnings using a temporary
+Python 3.12 environment. Docker build checks and actionlint 1.7.7 passed.
+Hosted cache export, restoration and timing require a GitHub Actions run.
+
+### Bytecode experiment
+
+Simultaneous benchmark images initially exhausted local Docker storage.
+After removing only temporary benchmark artifacts, sequential retries passed.
+A temporary Dockerfile using pip `--no-compile` produced a 590,670,954-byte
+image. It reached HTTP readiness in 22.011 s and passed the same checks.
+The pip log contained 81 cache hits including package metadata.
+
+Timing a fresh `docker exec` Python process importing pandas, streamlit and
+matplotlib.pyplot took 5.503 s originally, 3.607 s optimized and 7.386 s
+without precompiled bytecode. These single samples include process launch.
+The smaller image saved 80.8 MB but showed slower imports. Retain compilation
+because the runtime disables writing bytecode and fresh processes would
+repeat that work. HTTP readiness alone does not measure dashboard imports.
+
+### Cache invalidation checks
+
+Temporary copies of the optimized build context kept source edits out of
+the checkout. Adding a comment to app.py took 29.372 s to rebuild and
+BuildKit marked the pip layer CACHED. Then adding a comment to requirements.txt
+took 72.498 s. Pip ran again and logged 84 cached items including metadata.
+This exercised invalidation with the same package versions. No matching
+original-image edit timings were collected before the storage cleanup.
+
+## Private release workflow validation
+
+Actionlint 1.7.7 and Bash syntax checks passed. Local tests accepted stable
+versions and rejected malformed, prerelease and unprotected tags. Ancestry
+checks used HEAD as a stand-in for a resolved tag, with origin/main and an
+older parent as positive and negative cases. No release ref was created.
+
+A local build using the build-only pip_ca mount and source and revision
+labels passed Docker checks. The workflow test script used its local image
+ID in place of the test tag. Docker health, HTTP 200 with ok, PID 1 UID 10001,
+pip check, cleanup, archive checksum and same-engine load by ID passed.
+Simulated registry tests covered a missing version, matching and conflicting
+IDs, public visibility, denied lookup and a failed pull. The prior 42-test
+host run covers the unchanged app. No new host suite or hosted run occurred.
+
+Cross-runner artifact transfer, GitHub protection settings, package access,
+visibility, authentication, push and retrieval from real GHCR remain untested.
