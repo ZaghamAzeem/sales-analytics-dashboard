@@ -1,0 +1,102 @@
+# Run Sales Analytics Dashboard 2.0 with Docker
+
+An **image** packages Python, the dashboard and its fictional sample. A
+**container** runs a copy of that image. You can stop the container and
+keep the image for next time.
+
+## 1. Check your setup
+
+Start Docker Desktop in Linux container mode or a recent Docker Engine
+with BuildKit. Open a terminal in the repository root. Run `docker version`.
+If the Server section is missing, check that Docker is running and that
+your account can use it. You can skip local Python setup.
+
+## 2. Build once
+
+```bash
+docker build -t sales-dashboard:2.0 .
+docker image ls sales-dashboard:2.0
+```
+
+The final dot selects the current folder. The tag after `-t` gives the
+image a name and version. The first build downloads Python and packages.
+Later builds can reuse unchanged steps marked `CACHED`.
+
+## 3. Start a private session
+
+```bash
+docker run -d --rm --name sales-dashboard -p 127.0.0.1:8501:8501 sales-dashboard:2.0
+```
+
+- `-d` runs the app in the background and prints a container ID.
+- `--rm` removes the container when it stops.
+- `--name` gives you a short name for logs and shutdown.
+- `-p` connects host address 127.0.0.1 and port 8501 to container port 8501.
+  Keep the address in the command because the dashboard has no login.
+
+Open http://127.0.0.1:8501 on the computer running Docker. If Docker is
+remote, use the browser on that host. Select **Load sample data**, then
+enter 100000 as the revenue target and press Enter. The four sample rows
+should yield PKR 119,600 and 119.60% achievement. Try 150000 to see a
+PKR 30,400 shortfall. Use **Download CSV** to save the filtered records.
+
+## 4. Check startup
+
+```bash
+docker ps
+docker port sales-dashboard
+docker logs --tail 50 sales-dashboard
+docker inspect --format '{{.State.Health.Status}}' sales-dashboard
+docker exec sales-dashboard id
+```
+
+Look for `healthy`, host address `127.0.0.1:8501` and user `dashboard`
+(UID 10001). The logs show the address inside the container. The browser
+uses the host address. Open http://127.0.0.1:8501/_stcore/health to check
+for `ok`. A healthy server can still have calculation bugs, so check the sample too.
+
+## 5. Stop or update
+
+Save any exports and inspect logs before running `docker stop sales-dashboard`.
+Check `docker ps` to confirm the app stopped. Starting again creates a fresh
+session. To use edited code, build again and replace the running container
+by stopping it and repeating step 3.
+
+## Troubleshooting
+
+- **Name in use** — Check `docker ps -a`. Reuse a running dashboard or
+  choose a different name for a second instance.
+- **Port busy** — Use `-p 127.0.0.1:8502:8501` and open http://127.0.0.1:8502.
+- **App exits immediately** — Omit `-d` to see startup errors in the terminal.
+- **Disk full** — Check `docker system df`. The vfs driver can use several
+  times the image size during builds. Avoid deleting unrelated images or caches.
+
+If your network uses a custom certificate authority and pip reports a certificate
+verification error, use your trusted CA bundle during the build. This Linux
+example works in the development workspace.
+
+```bash
+docker build --secret id=pip_ca,src=/etc/ssl/certs/ca-certificates.crt -t sales-dashboard:2.0 .
+```
+
+### Protecting local files
+
+`.gitignore` controls which untracked files Git normally offers to add.
+`.dockerignore` controls which local files Docker can use during the build.
+Add new runtime files by name to both `.dockerignore` and the Dockerfile.
+Review their contents before building. Keep credentials out of source and
+configuration, and never replace `data/sales.csv` with private records.
+
+### How the Dockerfile works
+
+1. `FROM scratch AS source` creates an empty staging area. Its `COPY` instructions select each required application file by name. The second `FROM` starts with the official slim Python 3.12.14 image, matching the tested interpreter.
+2. `WORKDIR` creates and selects `/app` as the folder for the application.
+3. `ENV` selects Matplotlib's Agg renderer for charts without a display, prevents Python from writing bytecode files and sends logs to the terminal immediately.
+4. The first `RUN` creates a regular user named `dashboard` with a home directory for settings and caches. It disables shell login for that account.
+5. The `--chmod` flags set permissions on image copies only. The app can read files and enter directories, while only the owner can edit them. The first runtime `COPY` brings in only the runtime dependency list. Docker can reuse the installed packages when only application code changes.
+6. The second `RUN` installs those packages with pip without keeping a download cache. The optional secret mount makes the trusted CA bundle available only during this step.
+7. The final `COPY` adds the startup script, dashboard modules, Streamlit settings and fictional retail CSV in the locations the app expects. `.dockerignore` limits what Docker receives, excluding local environments, credentials, tests and unrelated data.
+8. `USER` runs the server and health check as the regular account instead of root.
+9. `EXPOSE` documents port 8501. The run command's `-p` publishes it only on the host's loopback address.
+10. `HEALTHCHECK` uses Python to contact Streamlit's health endpoint inside the container every 30 seconds. It allows 15 seconds for startup and up to 5 seconds per check. Three consecutive failures after startup mark the container unhealthy. This checks server availability. Use the sample above to check the calculations.
+11. `CMD` launches Streamlit without opening a browser. Listening on `0.0.0.0:8501` inside the container lets Docker forward requests from the host.

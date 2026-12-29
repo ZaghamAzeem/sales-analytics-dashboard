@@ -86,6 +86,60 @@ Open the URL printed in the terminal, usually http://127.0.0.1:8501.
 Stop the server with Ctrl+C. For future sessions, reactivate the environment
 and repeat the startup command.
 
+## Run locally with Docker
+
+Use a recent Docker Desktop in Linux container mode or Docker Engine with
+BuildKit and the Docker CLI. You need a running daemon, a free host port
+8501 and internet access for uncached downloads. Python is bundled.
+Run these commands from the folder containing the Dockerfile.
+
+### Check Docker and build the image
+
+```bash
+docker version
+docker build -t sales-dashboard:2.0 .
+```
+
+Check that Docker reports both Client and Server. For certificate errors or
+a port conflict, see the [Docker guide](DOCKER_GUIDE.md).
+
+### Start and open the dashboard
+
+```bash
+docker run -d --rm --name sales-dashboard -p 127.0.0.1:8501:8501 sales-dashboard:2.0
+```
+
+Open [the dashboard](http://127.0.0.1:8501) in a browser on the Docker host.
+Select **Load sample data**. Expect PKR 119,600 in revenue and 18 units sold.
+
+### Inspect the running container
+
+```bash
+docker ps
+docker logs --tail 50 sales-dashboard
+docker inspect --format '{{.State.Health.Status}}' sales-dashboard
+docker port sales-dashboard
+docker exec sales-dashboard id
+```
+
+Expect `healthy` after startup, a loopback binding and UID 10001.
+
+### Stop the container
+
+```bash
+docker stop sales-dashboard
+```
+
+Docker removes the stopped container automatically. Run the startup command
+again to create a new session from the saved image.
+
+### Docker limitations
+
+Access is local to the Docker host. The app has no authentication or persistent
+session storage. Save exports before stopping. Rebuild and recreate the
+container after code changes. Testing covered Linux amd64. See the
+[Docker test report](DOCKER_TEST_REPORT.md) for coverage and gaps.
+
 ## Testing
 
 Install the development dependencies and run the full suite from the project root.

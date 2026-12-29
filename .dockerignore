@@ -1,0 +1,18 @@
+# Deny everything, including .git, virtualenvs, caches, logs, temporary
+# files, keys, secrets, private data, tests and development tools.
+# Keep exceptions exact and synchronized with Dockerfile.
+**
+!.streamlit/config.toml
+!app.py
+!dashboard/__init__.py
+!dashboard/processing/__init__.py
+!dashboard/processing/sales.py
+!dashboard/ui/__init__.py
+!dashboard/ui/charts.py
+!dashboard/ui/overview.py
+!dashboard/ui/targets.py
+!dashboard/ui/upload.py
+!dashboard/validation/__init__.py
+!dashboard/validation/sales.py
+!data/sales.csv
+!requirements.txt
