@@ -288,3 +288,5 @@ This is an example version. Every release requires an approved commit
 (`GHCR_APPROVED_SHA`). Only initial creation uses `GHCR_FIRST_PUBLISH_TAG`.
 Follow the [environment setup](DOCKER_GUIDE.md#private-ghcr-releases)
 before creating any tag. Clear both variables after the first run.
+
+See [read-only verification of the existing v2.1.0 image](GHCR_VERIFICATION.md) for the manual audit and evidence.
