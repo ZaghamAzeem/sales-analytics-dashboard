@@ -1,0 +1,98 @@
+name: Verify private GHCR image v2.1.0
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'ZaghamAzeem/sales-analytics-dashboard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Original release job 162672325014, build export and push log.
+      REVISION: 0d5493f8454dea979cbf57830c9d829bc8df1361
+      DIGEST: sha256:b63c2e798f74097d66b0e4e0e2a9f1142f327825edc6cee8b4cfed922219151a
+      CONFIG: sha256:8391928e793b38494f5e627a8e3f6860d7587877e8595b4c77c08de4a958af24
+      IMAGE: ghcr.io/zaghamazeem/sales-analytics-dashboard
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Confirm the annotated tag and private package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$(git rev-parse 'refs/tags/v2.1.0^{commit}')" == "$REVISION" ]]
+          [[ "$(git rev-parse refs/tags/v2.1.0)" == 761007e2527045946cd54d0866a0bec095b6b25c ]]
+          gh api users/ZaghamAzeem/packages/container/sales-analytics-dashboard |
+            jq -e '.name == "sales-analytics-dashboard" and .package_type == "container" and .visibility == "private"' >/dev/null
+
+      - name: Require anonymous denial for tag and digest
+        run: bash .github/scripts/check-anonymous.sh
+
+      - name: Authenticate, resolve version and pull by original digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export DOCKER_CONFIG="$RUNNER_TEMP/verification-auth"
+          mkdir -m 700 "$DOCKER_CONFIG"
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools inspect --raw "$IMAGE:2.1.0" > "$RUNNER_TEMP/manifest"
+          echo "${DIGEST#sha256:}  $RUNNER_TEMP/manifest" | sha256sum -c -
+          jq -e --arg expected "$CONFIG" '.config.digest == $expected' "$RUNNER_TEMP/manifest" >/dev/null
+          docker pull "$IMAGE@$DIGEST"
+          docker image inspect "$IMAGE@$DIGEST" | jq -e \
+            --arg ref "$IMAGE@$DIGEST" --arg manifest "$DIGEST" --arg config "$CONFIG" --arg rev "$REVISION" '
+            .[0] | (.RepoDigests | index($ref) != null) and (.Id == $manifest or .Id == $config)
+            and .Config.Labels["org.opencontainers.image.revision"] == $rev
+            and .Config.Labels["org.opencontainers.image.version"] == "v2.1.0"
+            and .Config.Labels["org.opencontainers.image.source"] == "https://github.com/ZaghamAzeem/sales-analytics-dashboard"
+          ' >/dev/null
+
+      - name: Check all layers and compare application files to release source
+        run: |
+          docker save -o "$RUNNER_TEMP/image.tar" "$IMAGE@$DIGEST"
+          python3 .github/scripts/audit_release.py "$RUNNER_TEMP/image.tar" "$REVISION"
+
+      - name: Check startup, health, UID and dependencies
+        run: |
+          container=$(docker run --pull=never -d --cap-drop=ALL --security-opt=no-new-privileges \
+            -p 127.0.0.1::8501 "$IMAGE@$DIGEST")
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          [[ "$(docker inspect -f '{{.Image}}' "$container")" == "$(docker image inspect -f '{{.Id}}' "$IMAGE@$DIGEST")" ]]
+          deadline=$((SECONDS + 90))
+          while true; do
+            case "$(docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' "$container")" in
+              'running healthy') break ;;
+              'running starting') (( SECONDS < deadline )) || exit 1; sleep 2 ;;
+              *) exit 1 ;;
+            esac
+          done
+          address=$(docker port "$container" 8501/tcp)
+          body="$RUNNER_TEMP/health"
+          code=$(curl -fsS --max-time 5 -o "$body" -w '%{http_code}' "http://$address/_stcore/health")
+          [[ "$code" == 200 && "$(<"$body")" == ok ]]
+          [[ "$(docker exec "$container" awk '/^Uid:/ {print $3}' /proc/1/status)" == 10001 ]]
+          docker exec "$container" python -m pip check >/dev/null
+
+      - name: Record sanitized results
+        if: always()
+        run: |
+          {
+            echo "### GHCR v2.1.0 verification — ${{ job.status }}"
+            echo "Expected manifest: $DIGEST"
+            echo "Expected config: $CONFIG"
+            echo "Source: $REVISION"
+            echo "See individual steps for failures or skipped checks. Pattern scanning cannot prove absence of secrets."
+          } >> "$GITHUB_STEP_SUMMARY"
