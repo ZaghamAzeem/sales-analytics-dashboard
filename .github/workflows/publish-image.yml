@@ -149,6 +149,7 @@ jobs:
       - name: Publish private version and verify retrieval
         id: registry
         env:
+          FIRST_TAG: ${{ vars.GHCR_FIRST_PUBLISH_TAG }}
           TESTED_ID: ${{ steps.test.outputs.id }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER_TYPE: ${{ github.event.repository.owner.type }}
@@ -162,17 +163,45 @@ jobs:
             *) exit 1 ;;
           esac
           package="$GITHUB_API_URL/$owners/$GITHUB_REPOSITORY_OWNER/packages/container/${repository##*/}"
-          require_private() {
-            local status
-            status=$(curl -sS --max-time 30 -o package.json -w '%{http_code}' \
-              -H "Authorization: Bearer $GH_TOKEN" "$package")
-            if [[ "$status" != 200 ]] || ! jq -es --arg name "${repository##*/}" \
-              'length == 1 and .[0].name == $name and .[0].package_type == "container" and .[0].visibility == "private"' package.json >/dev/null; then
-              echo "Private package could not be confirmed (HTTP $status). Check package access." >&2
-              exit 1
-            fi
+          stop_release() {
+            echo "::error::$1" >&2
+            exit 1
           }
-          require_private
+          check_package() {
+            local phase=$1 status attempt
+            for attempt in 1 2 3 4 5; do
+              status=$(curl -sS --max-time 30 -o package.json -w '%{http_code}' \
+                -H "Authorization: Bearer $GH_TOKEN" "$package")
+              if [[ "$status" == 200 ]]; then
+                jq -es --arg name "${repository##*/}" \
+                  'length == 1 and .[0].name == $name and .[0].package_type == "container" and .[0].visibility == "private"' package.json >/dev/null ||
+                  stop_release "Expected a private container with the requested name."
+                [[ "$phase" != before_push || "$creating" == false ]] || stop_release "Package appeared during verification."
+                return 0
+              fi
+              if [[ "$status" != 404 ]] || ! jq -es 'length == 1 and (.[0].message == "Package not found." or .[0].message == "Not Found")' package.json >/dev/null; then
+                echo "Cannot verify package (HTTP $status)" >&2
+                exit 1
+              fi
+              case "$phase" in
+                initial)
+                  # The approved SHA was checked before checkout. An exact tag opts in for this version.
+                  [[ "$FIRST_TAG" == "$GITHUB_REF_NAME" && "$FIRST_TAG" == "v$version" ]] ||
+                    stop_release "Missing package without exact GHCR_FIRST_PUBLISH_TAG approval."
+                  creating=true
+                  return 0 ;;
+                before_push)
+                  [[ "$creating" == true ]] || stop_release "Package disappeared before push."
+                  return 0 ;;
+                after_push)
+                  [[ "$creating" == true && "$attempt" -lt 5 ]] ||
+                    stop_release "Cannot confirm private visibility. Inspect GHCR before retrying."
+                  sleep 5 ;;
+              esac
+            done
+          }
+          creating=false
+          check_package initial
 
           # Resolve the exact version via the registry. Only explicit absence permits a push.
           path=${repository#ghcr.io/}
@@ -188,12 +217,16 @@ jobs:
           status=$(fetch_manifest)
           case "$status" in
             200)
+              [[ "$creating" == false ]]
               [[ "$(jq -er '.config.digest' manifest.json)" == "$TESTED_ID" ]]
               digest="sha256:$(sha256sum manifest.json | cut -d' ' -f1)"
               ;;
             404)
-              jq -e '.errors[0].code | . == "MANIFEST_UNKNOWN"' manifest.json
-              require_private
+              jq -es --argjson creating "$creating" '
+                length == 1 and (.[0].errors | length == 1) and
+                (.[0].errors[0].code == "MANIFEST_UNKNOWN" or
+                 ($creating and .[0].errors[0].code == "NAME_UNKNOWN"))' manifest.json >/dev/null
+              check_package before_push
               [[ "$(docker image inspect -f '{{.Id}}' "$IMAGE")" == "$TESTED_ID" ]]
               docker push "$IMAGE" | tee push.log
               digest=$(awk '/digest: sha256:/ {print $3}' push.log)
@@ -203,7 +236,7 @@ jobs:
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           printf 'Published reference: `%s@%s`\n' "$repository" "$digest" >> "$GITHUB_STEP_SUMMARY"
-          require_private
+          check_package after_push
           docker image rm "$IMAGE"
           docker pull "$repository@$digest"
           [[ "$(docker image inspect -f '{{.Id}}' "$repository@$digest")" == "$TESTED_ID" ]]

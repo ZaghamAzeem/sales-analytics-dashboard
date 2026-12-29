@@ -161,28 +161,66 @@ even after failures. No registry login or cloud credentials are needed.
 
 ## Private GHCR releases
 
-The [release readiness report](RELEASE_READINESS.md) lists outstanding
-administrator checks. The workflow supports an **existing private package**.
-A missing package, inaccessible metadata or any visibility other than private
-blocks the push. A first publication requires a separate approved process.
-Do not use a public package to initialize this path.
+### One-time setup
 
-1. Protect main and v* tags, restrict package writers, and configure the
-   ghcr-production environment for release tags and independent approval.
-   Confirm that the package grants the repository Actions write access.
-2. After approval, set the environment variable `GHCR_APPROVED_SHA` (a GitHub
-   Actions configuration variable) to the full reviewed main commit. Keep it
-   out of repository and organization variables. Clear it after the release.
-   The value guards against the wrong revision. It cannot enforce peer review.
-3. A newly created protected tag such as `v2.1.0` starts the workflow. The
-   read-only job verifies membership in main and runs regression checks.
-   The environment-gated job checks out the same SHA, builds once and tests
-   by image ID before login. It retains the image on the runner and publishes
-   only release metadata as an Actions artifact.
-4. The writer checks privacy and version availability. It skips a matching
-   version and rejects a conflict. After push it checks privacy again, pulls
-   by digest and checks tag identity. Keep release.txt and the job summary.
-   A failure after push can leave a version in GHCR. Inspect it before retrying.
+1. Open **Settings → Rules → Rulesets**. Keep the main PR rule and require
+   the Docker CI `test` check. For a solo project, use zero mandatory peer
+   approvals until a second reviewer is available. Review any bypass rights.
+2. Click **New ruleset → New tag ruleset**. Name it `protect-release-tags`,
+   choose **Active**, then **Add target → Include by pattern** and enter
+   `v*`. Enable **Restrict updates** and **Restrict deletions**. Save.
+   Limit write access to the trusted owner. If adding collaborators, restrict
+   creation separately to authorized maintainers. A tag uses its own workflow.
+3. Go to [Settings → Environments](https://github.com/ZaghamAzeem/sales-analytics-dashboard/settings/environments).
+   Click **New environment**, enter `ghcr-production`, then **Configure
+   environment**. Select it directly if it already exists.
+4. Under **Deployment branches and tags**, choose **Selected branches and tags**.
+   Click **Add deployment branch or tag rule**, select **Tag**, enter `v*`
+   and save. Do not add a branch rule.
+5. Under **Deployment protection rules**, enable **Required reviewers** if
+   available. Select the owner for solo confirmation and leave **Prevent
+   self-review** off for that setup. Click **Save protection rules**. If you
+   cannot select yourself, use the explicit approval variables below. With
+   a second reviewer, enable independent review and prevent self-review.
+6. In **Settings → Actions → General**, allow the pinned GitHub and Docker
+   actions. Keep default token permissions read-only. Only the gated job
+   requests packages write. GitHub supplies GITHUB_TOKEN automatically.
+
+### Authorize a release only after approval
+
+1. Merge the reviewed workflow, wait for main Docker CI, fetch main and
+   verify the reviewed SHA with `git rev-parse origin/main`. Confirm the
+   intended tag is unused and points at that commit before any push.
+   The old local v2.1.0 predates these safeguards. Do not push it.
+2. Check the owner's Packages page for the exact container name and version.
+   If it exists, confirm **Private** and grant this repository Actions write
+   access. Never authorize creation to work around an access error.
+3. In **Settings → Environments → ghcr-production → Environment variables**,
+   choose **Add variable**, enter `GHCR_APPROVED_SHA` and the full 40-character
+   approved main SHA, then **Add variable**. Do not define either variable at
+   repository or organization level because Actions can fall back to them.
+4. **First publication only**, after confirming absence and authorizing creation,
+   add `GHCR_FIRST_PUBLISH_TAG` with the exact tag including the v (for example
+   `v2.1.0`). Leave it unset for every later release. No wildcard is accepted.
+5. Only after separate tag-push approval, monitor **Actions → Publish private
+   dashboard image**. If prompted use **Review deployments**, check the tag
+   and SHA, select **ghcr-production** and approve the publishing job.
+6. After any attempt, clear both variables with the delete controls in the
+   environment. They are reusable until removed. Check **Packages** for
+   the private badge and compare the digest with the run summary and
+   `release.txt`. On failure inspect the package before retrying. A push
+   may have succeeded even if verification failed.
+
+### What the workflow checks
+
+The runner builds once and tests by ID before login. Only an approved first
+tag with two matching package-missing responses and an authenticated GHCR
+missing-manifest or missing-repository response permits creation. GitHub
+defaults new packages to private. For existing packages a matching version
+is verified without overwriting it. A conflict or uncertain visibility stops
+the job. It checks privacy after push, retrying only initial metadata delays
+up to five reads five seconds apart. It pulls by digest and compares image
+identity and version. No step changes package visibility.
 
 For rollback, use an already authorized Docker client and the previous
 verified digest from its release record. Replace the placeholder below.

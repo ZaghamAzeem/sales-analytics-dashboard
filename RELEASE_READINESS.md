@@ -1,12 +1,10 @@
 # Sales Analytics Dashboard 2.1.0 release readiness
 
-**Hold the release.** This review covers the proposed changes on top of
-main commit `26bb46116645258e15d6e69b652ed3d228b11a3f` (PR #4).
-[Docker CI #5](https://github.com/ZaghamAzeem/sales-analytics-dashboard/actions/runs/52558526760)
-passed for that base. The existing local annotated v2.1.0 points there and
-would run the older workflow. Do not push it. No remote Git tags were
-listed. After merge and successful main CI, recheck versions and obtain
-approval to replace the unpublished local tag on the reviewed commit.
+**Hold the release.** The candidate is based on main commit
+`6bfb1f51f657f40b2e495f5bda91f200b701666e` (PR #5).
+The local v2.1.0 tag points to an older commit and must not be pushed.
+After review, merge and successful main CI, obtain approval to replace
+that local tag with one on the reviewed commit. No remote tags were listed.
 
 ## Changes in this PR
 
@@ -14,8 +12,10 @@ approval to replace the unpublished local tag on the reviewed commit.
   release. The 2.0 work was never separately tagged. Prior test records stand.
 - The workflow now requires package metadata confirming a private container
   with the expected name. It checks before lookup, again immediately before
-  push and after publication. Only a missing manifest in an existing package
-  permits a new version. There is no visibility mutation or automatic bootstrap.
+  push and after publication. First creation requires the
+  exact environment-approved commit and tag plus corroborating absence from
+  the package API and authenticated registry. The exception never accepts
+  explicit non-private visibility. All later releases require private metadata.
 - Because this repository is public, the downloadable image archive has
   been removed. The publishing job now needs contents read as well as
   packages write to check out the verified commit. It builds, tests and pushes
@@ -45,7 +45,9 @@ approval to replace the unpublished local tag on the reviewed commit.
   **Actual visibility, access and version availability remain unknown.**
   An owner must verify package settings, restrict writers and check that
   2.1.0 is unused before release. If absent, obtain separate approval for
-  a first private publication. GitHub defaults new containers to private.
+  a first private publication using the
+  [environment checklist](DOCKER_GUIDE.md#private-ghcr-releases). The owner
+  reported no packages displayed. A 404 alone cannot prove absence. GitHub defaults new containers to private.
   Separate visibility checks cannot prevent an administrator changing
   visibility concurrently. No settings, package or tag were changed here.
 
@@ -65,16 +67,14 @@ rules. The current workflow deliberately blocks unprotected tags.
 
 ## Evidence and limits
 
-Local pytest passed 42 tests with 52 warnings. Pip check, actionlint and
-Dockerfile checks passed. Run `bash tests/check_release.sh` for commit
-approval tests and ten mocked registry scenarios. These cover missing,
-denied, malformed, public and changing visibility, unknown repository,
-conflicting and matching versions, a new version and failed retrieval.
-The mocks use no live credentials. Real tag triggering, environment review,
-registry authentication, push, digest retrieval and private access enforcement
-were not exercised. Check the PR's Docker CI result separately.
+Local pytest passed 42 tests with 52 warnings. Pip check and actionlint
+passed. `bash tests/check_release.sh` exercises SHA approval and 25 simulated
+registry scenarios. These include matching and incorrect first tags, stale
+approval on a later tag, missing and changing visibility, retry exhaustion,
+denied access, conflicting versions, digest mismatch and failed pulls.
+The tests execute the workflow shell with local stubs and no credentials.
 
-The updated container step passed locally using the existing dashboard image
-and a local-only tag. It verified ID, health, HTTP, UID 10001, dependencies
-and cleanup. Mocked successful runs also verified the literal digest reference
-in the job summary.
+No GitHub settings were changed. No hosted release, GHCR authentication,
+package creation, actual visibility verification or live pull was tested.
+Environment approval and protected tags still require owner configuration.
+The setup cannot prevent concurrent changes by another authorized writer.

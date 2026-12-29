@@ -9,8 +9,9 @@ This candidate includes the work previously listed under the unreleased
 
 - Pin the Python base image digest and reuse BuildKit and pip caches.
 - Document optional runtime configuration and test container health in CI.
-- Require a protected version tag, approved commit and confirmed private
-  GHCR package before pushing a verified image. Record and check its digest.
+- Require a protected version tag, approved commit and exact first tag
+  to create a GHCR package. Require private visibility for existing packages
+  and verify visibility and digest after publishing.
 
 ### Revenue targets and settings
 
