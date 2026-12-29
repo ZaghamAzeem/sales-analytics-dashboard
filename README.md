@@ -284,5 +284,7 @@ to two decimals), `remaining` (30400), `exceeded_by` (0) and `status`
 protected stable version tags separately from Docker CI. After an approved
 release, an authorized client can pull the exact version, for example
 `docker pull ghcr.io/zaghamazeem/sales-analytics-dashboard:2.1.0`.
-This is an example version. See the [release guide](DOCKER_GUIDE.md#private-ghcr-releases)
-for required safeguards, verification and rollback.
+This is an example version. Every release requires an approved commit
+(`GHCR_APPROVED_SHA`). Only initial creation uses `GHCR_FIRST_PUBLISH_TAG`.
+Follow the [environment setup](DOCKER_GUIDE.md#private-ghcr-releases)
+before creating any tag. Clear both variables after the first run.
