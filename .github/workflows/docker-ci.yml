@@ -1,0 +1,98 @@
+name: Docker CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE: sales-dashboard:ci
+      CONTAINER: sales-dashboard-ci
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Verify Docker
+        run: |
+          docker version
+          docker info
+          docker buildx version
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: Run Python regression tests
+        env:
+          MPLCONFIGDIR: ${{ runner.temp }}/matplotlib
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip check
+          # Build the font cache before Streamlit starts its timed UI tests.
+          python -c "import matplotlib.font_manager"
+          python -m pytest -q
+
+      - name: Check and build the image
+        run: |
+          docker build --check .
+          docker build -t "$IMAGE" .
+
+      - name: Start Streamlit on a free loopback port
+        run: docker run -d --name "$CONTAINER" -p 127.0.0.1::8501 "$IMAGE"
+
+      - name: Wait for Docker health and check Streamlit over HTTP
+        run: |
+          address=$(docker port "$CONTAINER" 8501/tcp)
+          deadline=$((SECONDS + 90))
+          while (( SECONDS < deadline )); do
+            state=$(docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' "$CONTAINER")
+            case "$state" in
+              "running healthy") break ;;
+              "running starting") sleep 3 ;;
+              *) echo "Unexpected container state: $state"; exit 1 ;;
+            esac
+          done
+          if [[ "$state" != "running healthy" ]]; then
+            echo "Streamlit did not become healthy within 90 seconds"
+            exit 1
+          fi
+          body="$RUNNER_TEMP/streamlit-health"
+          status=$(curl -sS --max-time 5 -o "$body" -w '%{http_code}' "http://$address/_stcore/health")
+          [[ "$status" == 200 && "$(<"$body")" == ok ]]
+
+      - name: Verify application user and runtime dependencies
+        run: |
+          docker exec "$CONTAINER" id
+          # The third field is the effective UID of the main process.
+          uid=$(docker exec "$CONTAINER" awk '/^Uid:/ {print $3}' /proc/1/status)
+          echo "Application UID: $uid"
+          [[ "$uid" == 10001 ]]
+          docker exec "$CONTAINER" python -m pip check
+
+      - name: Display recent container logs
+        if: always()
+        run: |
+          if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
+            docker logs --tail 100 "$CONTAINER"
+          fi
+
+      - name: Remove the test container
+        if: always()
+        run: |
+          if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
+            docker stop -t 15 "$CONTAINER" || echo "Graceful stop failed, forcing removal"
+            docker rm -f "$CONTAINER"
+          fi

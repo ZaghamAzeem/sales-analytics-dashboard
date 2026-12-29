@@ -100,3 +100,19 @@ configuration, and never replace `data/sales.csv` with private records.
 9. `EXPOSE` documents port 8501. The run command's `-p` publishes it only on the host's loopback address.
 10. `HEALTHCHECK` uses Python to contact Streamlit's health endpoint inside the container every 30 seconds. It allows 15 seconds for startup and up to 5 seconds per check. Three consecutive failures after startup mark the container unhealthy. This checks server availability. Use the sample above to check the calculations.
 11. `CMD` launches Streamlit without opening a browser. Listening on `0.0.0.0:8501` inside the container lets Docker forward requests from the host.
+
+## Docker CI
+
+The Ubuntu runner checks Docker, runs the Python tests, checks the Dockerfile
+and builds the local image `sales-dashboard:ci`. Docker maps container port
+8501 to a free port on the runner's loopback interface to avoid collisions.
+
+If a run fails, open **Actions → Docker CI**, select the run and expand the
+first failing step. For startup failures, check **Display recent container logs**
+for Streamlit errors. The job allows 90 seconds for Docker health, then expects
+HTTP 200 and `ok` from `/_stcore/health`. A healthy server alone does not test
+dashboard calculations. The Python suite covers those separately.
+
+The job checks that the main process runs as UID 10001 and that installed
+packages are compatible. It attempts to remove only `sales-dashboard-ci`
+even after failures. No registry login or cloud credentials are needed.
