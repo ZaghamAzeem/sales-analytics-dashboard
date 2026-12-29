@@ -159,6 +159,14 @@ For a broader review in Codex, invoke `$dashboard-qa` from this repository.
 The [QA skill](.agents/skills/dashboard-qa/SKILL.md) checks the application
 and writes a Markdown report. It does not push or deploy.
 
+### Docker CI
+
+[Docker CI](.github/workflows/docker-ci.yml) runs the Python suite above and
+tests the Docker image on pull requests targeting `main` and pushes to `main`.
+Once the workflow is on the default branch, use **Actions → Docker CI → Run workflow**
+to start a manual check. See the [Docker guide](DOCKER_GUIDE.md#docker-ci)
+for failure diagnostics. The workflow never publishes an image or deploys the app.
+
 ## Directory structure
 
 ```text

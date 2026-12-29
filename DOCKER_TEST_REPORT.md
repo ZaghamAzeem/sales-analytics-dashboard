@@ -50,3 +50,21 @@ The build reused local cache. A fresh runner on this network may need the truste
 
 1. Repeat the build with an empty cache on an isolated runner and verify health and sample export.
 2. Scan all image layers for secrets before wider distribution. Retest the UI suite after evaluating a Matplotlib compatibility update.
+
+## Local Docker CI validation on feature/docker-github-actions
+
+The workflow passed actionlint 1.7.7, YAML parsing and Bash syntax checks.
+No GitHub Actions run was triggered. Docker build checks passed. With an
+initially empty image store, the standard build failed TLS verification
+during pip install. The retry reused cached layers and succeeded with the
+guide's build-only `pip_ca` mount. CI uses the standard build.
+
+Two local runs timed out in the initial-screen AppTest after three seconds.
+A rerun passed. With a writable Matplotlib cache prepared before pytest,
+all 42 tests passed with 52 warnings. No test timeout or assertion changed.
+
+The workflow's runtime commands passed locally against `sales-dashboard:ci`.
+Docker reported healthy, HTTP returned 200 and `ok`, and PID 1 ran as UID
+10001. Host and container pip checks passed. Logs displayed and cleanup
+removed the test container. This check did not repeat browser QA or the
+file inventory. Hosted triggers and runner behavior remain untested.
