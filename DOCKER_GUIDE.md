@@ -1,4 +1,4 @@
-# Run Sales Analytics Dashboard 2.0 with Docker
+# Run Sales Analytics Dashboard 2.1.0 with Docker
 
 An **image** packages Python, the dashboard and its fictional sample. A
 **container** runs a copy of that image. You can stop the container and
@@ -14,8 +14,8 @@ your account can use it. You can skip local Python setup.
 ## 2. Build once
 
 ```bash
-docker build -t sales-dashboard:2.0 .
-docker image ls sales-dashboard:2.0
+docker build -t sales-dashboard:2.1.0 .
+docker image ls sales-dashboard:2.1.0
 ```
 
 The final dot selects the current folder. The tag after `-t` gives the
@@ -25,7 +25,7 @@ Later builds can reuse unchanged steps marked `CACHED`.
 ## 3. Start a private session
 
 ```bash
-docker run -d --rm --name sales-dashboard -p 127.0.0.1:8501:8501 sales-dashboard:2.0
+docker run -d --rm --name sales-dashboard -p 127.0.0.1:8501:8501 sales-dashboard:2.1.0
 ```
 
 - `-d` runs the app in the background and prints a container ID.
@@ -68,11 +68,11 @@ After building the image, start a dashboard with warning-level Streamlit logs.
 Put `-e` before the image name. Stop the foreground session with Ctrl+C.
 
 ```sh
-docker run --rm -p 127.0.0.1:8501:8501 -e STREAMLIT_LOGGER_LEVEL=warning sales-dashboard:2.0
+docker run --rm -p 127.0.0.1:8501:8501 -e STREAMLIT_LOGGER_LEVEL=warning sales-dashboard:2.1.0
 ```
 
 To check just that value without starting the dashboard, run
-`docker run --rm -e STREAMLIT_LOGGER_LEVEL=warning sales-dashboard:2.0 printenv STREAMLIT_LOGGER_LEVEL`.
+`docker run --rm -e STREAMLIT_LOGGER_LEVEL=warning sales-dashboard:2.1.0 printenv STREAMLIT_LOGGER_LEVEL`.
 It prints `warning`. The setting lasts for this container only. It leaves
 the image, sales calculations and sidebar preferences unchanged.
 
@@ -97,7 +97,7 @@ verification error, use your trusted CA bundle during the build. This Linux
 example works in the development workspace.
 
 ```bash
-docker build --secret id=pip_ca,src=/etc/ssl/certs/ca-certificates.crt -t sales-dashboard:2.0 .
+docker build --secret id=pip_ca,src=/etc/ssl/certs/ca-certificates.crt -t sales-dashboard:2.1.0 .
 ```
 
 ### Protecting local files
@@ -126,7 +126,7 @@ configuration, and never replace `data/sales.csv` with private records.
 
 Keep the same BuildKit builder to reuse pip downloads when requirements change.
 An application-only edit should leave the dependency layer marked `CACHED`.
-Use `docker build --progress=plain -t sales-dashboard:2.0 .` to inspect reuse.
+Use `docker build --progress=plain -t sales-dashboard:2.1.0 .` to inspect reuse.
 `--no-cache` skips layer reuse but can still read mounted pip downloads.
 Use a fresh builder for a fully cold comparison.
 
@@ -161,38 +161,28 @@ even after failures. No registry login or cloud credentials are needed.
 
 ## Private GHCR releases
 
-Before enabling releases, protect main with required review and restrict
-creation, updates and deletion of v* tags to trusted release maintainers.
-Only authorize tags on reviewed commits containing the reviewed workflow.
-A tag runs the workflow from its own commit. Ancestry alone cannot prove review.
+The [release readiness report](RELEASE_READINESS.md) lists outstanding
+administrator checks. The workflow supports an **existing private package**.
+A missing package, inaccessible metadata or any visibility other than private
+blocks the push. A first publication requires a separate approved process.
+Do not use a public package to initialize this path.
 
-Configure the **ghcr-production** environment in GitHub Settings before
-creating any release tag. Restrict deployments to version tags, require
-independent reviewers and prevent self-review where available. The workflow
-references this environment but GitHub can create an unprotected environment
-if it is missing. If reviewer protection is unavailable, withhold tag creation
-until an authorized maintainer has explicitly approved the release.
-
-Keep package visibility private and limit package writes to this repository.
-Allow the repository's Actions token access to the package if it already
-exists. GHCR creates new packages private by default. The workflow checks
-visibility before and after publishing and never requests a visibility change.
-Restrict other writers because the registry lookup and push are separate
-operations. A missing package can also indicate that the token lacks access.
-
-1. After approval, a maintainer creates a protected stable tag such as
-   `v2.1.0` on the intended main commit. Branches, PRs, tag updates and
-   prerelease versions cannot publish through this workflow.
-2. The read-only job checks ancestry and tests one Linux AMD64 image.
-   It exports the tested ID as a checksummed archive retained for one day.
-   Approve the environment within that window or rerun the full workflow.
-3. The package writer checks the archive and ID before signing in with
-   the automatic GitHub token. It rejects conflicting versions. For an
-   identical existing image it skips the push and repeats verification.
-4. The job summary records the registry digest. The job pulls that digest,
-   checks the image ID and resolves the version again. Save the successful
-   release.txt artifact with the release record. A failure after push can
-   leave a version in GHCR. Inspect it before retrying. Never move a tag.
+1. Protect main and v* tags, restrict package writers, and configure the
+   ghcr-production environment for release tags and independent approval.
+   Confirm that the package grants the repository Actions write access.
+2. After approval, set the environment variable `GHCR_APPROVED_SHA` (a GitHub
+   Actions configuration variable) to the full reviewed main commit. Keep it
+   out of repository and organization variables. Clear it after the release.
+   The value guards against the wrong revision. It cannot enforce peer review.
+3. A newly created protected tag such as `v2.1.0` starts the workflow. The
+   read-only job verifies membership in main and runs regression checks.
+   The environment-gated job checks out the same SHA, builds once and tests
+   by image ID before login. It retains the image on the runner and publishes
+   only release metadata as an Actions artifact.
+4. The writer checks privacy and version availability. It skips a matching
+   version and rejects a conflict. After push it checks privacy again, pulls
+   by digest and checks tag identity. Keep release.txt and the job summary.
+   A failure after push can leave a version in GHCR. Inspect it before retrying.
 
 For rollback, use an already authorized Docker client and the previous
 verified digest from its release record. Replace the placeholder below.

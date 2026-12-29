@@ -45,6 +45,6 @@
 
 - Keep the runtime on the tested Python slim version with pinned runtime requirements, headless Matplotlib, non-root execution and a Streamlit health check. Bind to 0.0.0.0:8501 inside Docker. Publish only on host loopback for local testing.
 - Update the exact paths in .dockerignore and Dockerfile together. Review their contents. Include only fictional sample data. Keep credentials, personal data, local environments and test fixtures out of images and layers. Use BuildKit secret mounts for build-only trust material.
-- Run the full host suite and dependency checks above. For Docker changes, run `docker build --check .` and `docker build -t sales-dashboard:2.0 .`. Document cache use and any trusted CA override.
+- Run the full host suite and dependency checks above. For Docker changes, run `docker build --check .` and `docker build -t sales-dashboard:2.1.0 .`. Document cache use and any trusted CA override.
 - Test a separate container with an unused loopback port. Check startup logs, health, UID, pip consistency and the runtime file inventory. Verify sample totals, targets above and below revenue, filters and CSV export. Confirm clean shutdown and remove only the test container.
 - Use the dashboard-qa skill for release reviews. Record evidence, failures and untested paths in DOCKER_TEST_REPORT.md. Keep README.md and DOCKER_GUIDE.md aligned. Obtain explicit approval before publishing images or merging.

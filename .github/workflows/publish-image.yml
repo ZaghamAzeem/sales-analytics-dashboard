@@ -23,9 +23,6 @@ jobs:
     outputs:
       image: ${{ steps.release.outputs.image }}
       revision: ${{ steps.release.outputs.revision }}
-      id: ${{ steps.test.outputs.id }}
-      checksum: ${{ steps.test.outputs.checksum }}
-      artifact: ${{ steps.archive.outputs.artifact-id }}
     steps:
       - name: Require a protected stable version tag
         run: |
@@ -61,7 +58,38 @@ jobs:
           python -m pip check
           python -c "import matplotlib.font_manager"
           python -m pytest -q
+          bash tests/check_release.sh
           docker build --check .
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.ref_protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: ghcr-production
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.registry.outputs.digest }}
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: "false"
+      IMAGE: ${{ needs.verify.outputs.image }}
+      REVISION: ${{ needs.verify.outputs.revision }}
+    steps:
+      - name: Require the approved release commit
+        env:
+          APPROVED_SHA: ${{ vars.GHCR_APPROVED_SHA }}
+        run: |
+          [[ "$REVISION" =~ ^[a-f0-9]{40}$ && "$REVISION" == "$APPROVED_SHA" ]] || {
+            echo "Set GHCR_APPROVED_SHA on ghcr-production to the reviewed commit." >&2
+            exit 1
+          }
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.verify.outputs.revision }}
+          persist-credentials: false
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -75,15 +103,14 @@ jobs:
           provenance: false
           tags: dashboard:release-test
           cache-from: type=gha,scope=sales-dashboard
-          cache-to: type=gha,scope=sales-dashboard,mode=max
           labels: |
             org.opencontainers.image.title=Sales Analytics Dashboard
             org.opencontainers.image.description=Streamlit sales analytics dashboard
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ steps.release.outputs.revision }}
+            org.opencontainers.image.revision=${{ needs.verify.outputs.revision }}
             org.opencontainers.image.version=${{ github.ref_name }}
 
-      - name: Test the image by ID and save it
+      - name: Test and tag the exact image by ID
         id: test
         run: |
           id=$(docker image inspect -f '{{.Id}}' dashboard:release-test)
@@ -109,50 +136,8 @@ jobs:
           uid=$(docker exec "$container" awk '/^Uid:/ {print $3}' /proc/1/status)
           [[ "$uid" == 10001 ]]
           docker exec "$container" python -m pip check
-          docker save -o "$RUNNER_TEMP/image.tar" "$id"
+          docker tag "$id" "$IMAGE"
           echo "id=$id" >> "$GITHUB_OUTPUT"
-          echo "checksum=$(sha256sum "$RUNNER_TEMP/image.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Transfer the verified image
-        id: archive
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: verified-image-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/image.tar
-          retention-days: 1
-          if-no-files-found: error
-
-  publish:
-    needs: verify
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.ref_protected
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: ghcr-production
-    permissions:
-      packages: write
-    outputs:
-      digest: ${{ steps.registry.outputs.digest }}
-    env:
-      IMAGE: ${{ needs.verify.outputs.image }}
-      TESTED_ID: ${{ needs.verify.outputs.id }}
-      REVISION: ${{ needs.verify.outputs.revision }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.verify.outputs.artifact }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/transfer
-
-      - name: Check archive and restore tested image
-        env:
-          CHECKSUM: ${{ needs.verify.outputs.checksum }}
-        run: |
-          cd "$RUNNER_TEMP/transfer"
-          [[ "$CHECKSUM" =~ ^[0-9a-f]{64}$ ]]
-          printf '%s  image.tar\n' "$CHECKSUM" | sha256sum --check -
-          docker load -i image.tar
-          [[ "$(docker image inspect -f '{{.Id}}' "$TESTED_ID")" == "$TESTED_ID" ]]
-          docker tag "$TESTED_ID" "$IMAGE"
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -164,6 +149,7 @@ jobs:
       - name: Publish private version and verify retrieval
         id: registry
         env:
+          TESTED_ID: ${{ steps.test.outputs.id }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER_TYPE: ${{ github.event.repository.owner.type }}
         run: |
@@ -176,19 +162,17 @@ jobs:
             *) exit 1 ;;
           esac
           package="$GITHUB_API_URL/$owners/$GITHUB_REPOSITORY_OWNER/packages/container/${repository##*/}"
-          visibility() {
+          require_private() {
             local status
             status=$(curl -sS --max-time 30 -o package.json -w '%{http_code}' \
-              -H "Authorization: Bearer $GH_TOKEN" "$package") || return 1
-            case "$status" in
-              200) jq -er '.visibility' package.json ;;
-              404) echo absent ;;
-              *) echo "Package check failed ($status)" >&2; return 1 ;;
-            esac
+              -H "Authorization: Bearer $GH_TOKEN" "$package")
+            if [[ "$status" != 200 ]] || ! jq -es --arg name "${repository##*/}" \
+              'length == 1 and .[0].name == $name and .[0].package_type == "container" and .[0].visibility == "private"' package.json >/dev/null; then
+              echo "Private package could not be confirmed (HTTP $status). Check package access." >&2
+              exit 1
+            fi
           }
-          # GHCR creates new packages as private. Never change package visibility.
-          before=$(visibility)
-          [[ "$before" == private || "$before" == absent ]]
+          require_private
 
           # Resolve the exact version via the registry. Only explicit absence permits a push.
           path=${repository#ghcr.io/}
@@ -204,12 +188,13 @@ jobs:
           status=$(fetch_manifest)
           case "$status" in
             200)
-              [[ "$before" == private ]]
               [[ "$(jq -er '.config.digest' manifest.json)" == "$TESTED_ID" ]]
               digest="sha256:$(sha256sum manifest.json | cut -d' ' -f1)"
               ;;
             404)
-              jq -e '.errors[0].code | . == "MANIFEST_UNKNOWN" or . == "NAME_UNKNOWN"' manifest.json
+              jq -e '.errors[0].code | . == "MANIFEST_UNKNOWN"' manifest.json
+              require_private
+              [[ "$(docker image inspect -f '{{.Id}}' "$IMAGE")" == "$TESTED_ID" ]]
               docker push "$IMAGE" | tee push.log
               digest=$(awk '/digest: sha256:/ {print $3}' push.log)
               ;;
@@ -217,8 +202,8 @@ jobs:
           esac
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          echo "Published reference: `$repository@$digest`" >> "$GITHUB_STEP_SUMMARY"
-          [[ "$(visibility)" == private ]]
+          printf 'Published reference: `%s@%s`\n' "$repository" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          require_private
           docker image rm "$IMAGE"
           docker pull "$repository@$digest"
           [[ "$(docker image inspect -f '{{.Id}}' "$repository@$digest")" == "$TESTED_ID" ]]
