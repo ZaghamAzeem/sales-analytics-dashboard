@@ -1,6 +1,16 @@
 # Changelog
 
-## 2.0 — Unreleased
+## 2.1.0 — Unreleased
+
+This candidate includes the work previously listed under the unreleased
+2.0 milestone. No separate 2.0 release was tagged.
+
+### Docker and release automation
+
+- Pin the Python base image digest and reuse BuildKit and pip caches.
+- Document optional runtime configuration and test container health in CI.
+- Require a protected version tag, approved commit and confirmed private
+  GHCR package before pushing a verified image. Record and check its digest.
 
 ### Revenue targets and settings
 

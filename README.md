@@ -1,4 +1,4 @@
-# Sales Analytics Dashboard 2.0
+# Sales Analytics Dashboard 2.1.0
 
 [Version history](CHANGELOG.md)
 
@@ -113,7 +113,7 @@ Run these commands from the folder containing the Dockerfile.
 
 ```bash
 docker version
-docker build -t sales-dashboard:2.0 .
+docker build -t sales-dashboard:2.1.0 .
 ```
 
 Check that Docker reports both Client and Server. For certificate errors or
@@ -122,7 +122,7 @@ a port conflict, see the [Docker guide](DOCKER_GUIDE.md).
 ### Start and open the dashboard
 
 ```bash
-docker run -d --rm --name sales-dashboard -p 127.0.0.1:8501:8501 sales-dashboard:2.0
+docker run -d --rm --name sales-dashboard -p 127.0.0.1:8501:8501 sales-dashboard:2.1.0
 ```
 
 Open [the dashboard](http://127.0.0.1:8501) in a browser on the Docker host.
@@ -166,7 +166,7 @@ python -m pip check
 python -m pytest -q
 ```
 
-Pytest includes the original unittest cases. Version 2.0 adds 13 revenue target
+Pytest includes the original unittest cases. Version 2.1.0 includes 13 revenue target
 cases and two Streamlit AppTest scenarios covering filters, session settings,
 invalid input and recovery. The [original QA report](TEST_REPORT.md) describes
 the earlier baseline.
