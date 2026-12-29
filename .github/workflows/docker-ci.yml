@@ -45,10 +45,20 @@ jobs:
           python -c "import matplotlib.font_manager"
           python -m pytest -q
 
-      - name: Check and build the image
-        run: |
-          docker build --check .
-          docker build -t "$IMAGE" .
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Check Dockerfile
+        run: docker build --check .
+
+      - name: Build and load the test image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          tags: ${{ env.IMAGE }}
+          load: true
+          cache-from: type=gha,scope=sales-dashboard
+          cache-to: type=gha,scope=sales-dashboard,mode=max
 
       - name: Start Streamlit on a free loopback port
         run: docker run -d --name "$CONTAINER" -p 127.0.0.1::8501 "$IMAGE"

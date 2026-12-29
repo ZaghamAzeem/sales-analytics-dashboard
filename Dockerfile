@@ -9,7 +9,7 @@ COPY dashboard/validation/__init__.py dashboard/validation/sales.py /dashboard/v
 COPY dashboard/ui/__init__.py dashboard/ui/charts.py dashboard/ui/overview.py \
      dashboard/ui/targets.py dashboard/ui/upload.py /dashboard/ui/
 
-FROM python:3.12.14-slim
+FROM python:3.12.14-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
 
 WORKDIR /app
 ENV MPLBACKEND=Agg \
@@ -18,8 +18,9 @@ ENV MPLBACKEND=Agg \
 
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin dashboard
 COPY --chmod=644 requirements.txt ./
-RUN --mount=type=secret,id=pip_ca,target=/etc/ssl/certs/ca-certificates.crt \
-    python -m pip install --no-cache-dir -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    --mount=type=secret,id=pip_ca,target=/etc/ssl/certs/ca-certificates.crt \
+    python -m pip install -r requirements.txt
 
 COPY --from=source --chmod=u=rwX,go=rX / ./
 

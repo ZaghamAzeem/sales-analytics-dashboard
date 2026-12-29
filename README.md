@@ -86,6 +86,22 @@ Open the URL printed in the terminal, usually http://127.0.0.1:8501.
 Stop the server with Ctrl+C. For future sessions, reactivate the environment
 and repeat the startup command.
 
+## Configuration
+
+The dashboard runs without a local environment file or credentials.
+
+| Setting | Where to configure it |
+| --- | --- |
+| Company name, display currency, revenue target and filters | Use the sidebar. Values belong to the current Streamlit session. Currency changes labels only. |
+| Shared theme, 10 MB upload limit and telemetry preference | Edit [Streamlit configuration](.streamlit/config.toml). Rebuild the image for bundled changes. |
+| Runtime settings | The Dockerfile sets Matplotlib's headless backend and Python buffering and bytecode defaults. Use Docker environment variables for optional overrides such as Streamlit logging. The startup command fixes the internal address and port at `0.0.0.0:8501`. |
+| Sensitive credentials | None required. Keep any future tokens, passwords or private keys in a secret store and mount them only where needed. The optional build-only CA bundle uses a BuildKit secret. |
+
+Git ignores local `.env` and `.env.*` files except the safe [.env.example](.env.example)
+template. Docker's build allowlist excludes all of them, including the template.
+The dashboard does not load dotenv files automatically. See the
+[Docker runtime example](DOCKER_GUIDE.md#optional-runtime-settings) for explicit loading.
+
 ## Run locally with Docker
 
 Use a recent Docker Desktop in Linux container mode or Docker Engine with
@@ -163,7 +179,10 @@ and writes a Markdown report. It does not push or deploy.
 
 [Docker CI](.github/workflows/docker-ci.yml) runs the Python suite above and
 tests the Docker image on pull requests targeting `main` and pushes to `main`.
-Once the workflow is on the default branch, use **Actions → Docker CI → Run workflow**
+Buildx loads the image locally for testing and reuses layers through GitHub
+Actions cache. See the [Docker guide](DOCKER_GUIDE.md#build-cache-and-base-image-updates)
+for local pip caching and Python image updates.
+Use **Actions → Docker CI → Run workflow**
 to start a manual check. See the [Docker guide](DOCKER_GUIDE.md#docker-ci)
 for failure diagnostics. The workflow never publishes an image or deploys the app.
 
@@ -258,3 +277,12 @@ to two decimals), `remaining` (30400), `exceeded_by` (0) and `status`
   authentication. Keep it local unless access controls are provided separately.
 - Browser QA covered desktop Chromium. Mobile layouts and concurrent workloads remain unverified.
 - Matplotlib may emit NumPy date deprecation warnings during tests.
+
+### Private container releases
+
+[Publish private dashboard image](.github/workflows/publish-image.yml) handles
+protected stable version tags separately from Docker CI. After an approved
+release, an authorized client can pull the exact version, for example
+`docker pull ghcr.io/zaghamazeem/sales-analytics-dashboard:2.1.0`.
+This is an example version. See the [release guide](DOCKER_GUIDE.md#private-ghcr-releases)
+for required safeguards, verification and rollback.
