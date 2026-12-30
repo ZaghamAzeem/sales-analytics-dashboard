@@ -17,6 +17,8 @@ jobs:
     env:
       IMAGE: sales-dashboard:ci
       CONTAINER: sales-dashboard-ci
+      COMPOSE_PROJECT_NAME: dashboard-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      DASHBOARD_PORT: "0"  # Docker assigns a free loopback port.
 
     steps:
       - name: Check out source
@@ -106,3 +108,37 @@ jobs:
             docker stop -t 15 "$CONTAINER" || echo "Graceful stop failed, forcing removal"
             docker rm -f "$CONTAINER"
           fi
+
+      - name: Validate and build the Compose dashboard
+        run: |
+          docker compose version
+          docker compose config --quiet
+          docker compose build dashboard
+
+      - name: Start Compose and verify dashboard health
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 120 dashboard
+          docker compose ps
+          container=$(docker compose ps -q dashboard)
+          [[ "$(docker inspect -f '{{.State.Health.Status}}' "$container")" == healthy ]]
+          address=$(docker compose port dashboard 8501)
+          echo "Dashboard address: $address"
+          [[ "$address" =~ ^127\.0\.0\.1:[1-9][0-9]*$ ]]
+          body="$RUNNER_TEMP/compose-health"
+          status=$(curl -sS --max-time 5 -o "$body" -w '%{http_code}' "http://$address/_stcore/health")
+          [[ "$status" == 200 && "$(<"$body")" == ok ]]
+
+      - name: Verify Compose application UID and dependencies
+        run: |
+          uid=$(docker compose exec -T dashboard awk '/^Uid:/ {print $3}' /proc/1/status)
+          echo "Application UID: $uid"
+          [[ "$uid" == 10001 ]]
+          docker compose exec -T dashboard python -m pip check
+
+      - name: Display recent Compose logs
+        if: always()
+        run: docker compose logs --tail=50 dashboard
+
+      - name: Tear down the Compose project
+        if: always()
+        run: docker compose down --timeout 15

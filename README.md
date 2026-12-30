@@ -102,6 +102,23 @@ template. Docker's build allowlist excludes all of them, including the template.
 The dashboard does not load dotenv files automatically. See the
 [Docker runtime example](DOCKER_GUIDE.md#optional-runtime-settings) for explicit loading.
 
+## Run locally with Docker Compose
+
+With Docker running and Compose v2 installed, run these commands from the repository root.
+
+```sh
+docker compose up --build --wait
+docker compose ps
+```
+
+Open [the dashboard](http://127.0.0.1:8501). To use another host port,
+run `DASHBOARD_PORT=8502 docker compose up --build --wait` in a POSIX shell
+and open http://127.0.0.1:8502. Only the Docker host can connect.
+
+Run `docker compose logs dashboard` to inspect startup and `docker compose down`
+to clean up. Uploaded data stays in session memory. See the
+[Compose guide](DOCKER_GUIDE.md#docker-compose) for details.
+
 ## Run locally with Docker
 
 Use a recent Docker Desktop in Linux container mode or Docker Engine with
@@ -178,7 +195,7 @@ and writes a Markdown report. It does not push or deploy.
 ### Docker CI
 
 [Docker CI](.github/workflows/docker-ci.yml) runs the Python suite above and
-tests the Docker image on pull requests targeting `main` and pushes to `main`.
+tests both Docker and Compose on pull requests targeting `main` and pushes to `main`.
 Buildx loads the image locally for testing and reuses layers through GitHub
 Actions cache. See the [Docker guide](DOCKER_GUIDE.md#build-cache-and-base-image-updates)
 for local pip caching and Python image updates.
@@ -190,6 +207,7 @@ for failure diagnostics. The workflow never publishes an image or deploys the ap
 
 ```text
 sales-analytics-dashboard/
+├── compose.yaml            Local Docker Compose service
 ├── app.py                  Streamlit entry point
 ├── .streamlit/config.toml  Theme and upload limit
 ├── dashboard/
