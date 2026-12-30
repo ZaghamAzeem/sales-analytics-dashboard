@@ -1,5 +1,15 @@
 services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+
   dashboard:
     build: .
+    environment:
+      SALES_API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"

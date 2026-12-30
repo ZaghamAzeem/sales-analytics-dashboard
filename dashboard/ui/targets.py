@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import streamlit as st
 
-from dashboard.processing import sales
+from dashboard import target_client
 
 
 def render_settings():
@@ -28,7 +28,9 @@ def render_settings():
 
 
 def show_target(actual, target, currency):
-    result = sales.analyze_revenue_target(actual, target)
+    result, fallback = target_client.analyze(actual, target)
+    if fallback:
+        st.warning("The revenue API could not provide a result. This target was calculated locally.")
     with st.container(border=True):
         title, status = st.columns([3, 1])
         title.markdown("**Revenue performance**")

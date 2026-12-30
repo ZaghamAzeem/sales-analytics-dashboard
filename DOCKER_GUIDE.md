@@ -22,8 +22,14 @@ before starting. In Bash or Zsh, run `export DASHBOARD_PORT=8502`
 and repeat the commands above. Open http://127.0.0.1:8502 instead.
 Use `unset DASHBOARD_PORT` after shutdown to restore the default.
 
-- `services` lists the containers Compose manages. The single service
-  `dashboard` is the name you use in commands such as `docker compose logs dashboard`.
+- `services` lists the containers Compose manages. Use `docker compose logs api dashboard`
+  for both services. The dashboard waits for the API image health check
+  (`GET /health`) via `condition: service_healthy`. Docker resolves `api`
+  on the default project network. Port 8000 has no host mapping.
+- Compose sets `SALES_API_URL=http://api:8000` inside Streamlit.
+  After startup, stop the API with `docker compose stop api` and change
+  a target to see the local calculation warning. Run `docker compose start api`
+  and change the target once the API is healthy to resume remote calculations.
 - `build: .` uses the directory containing `compose.yaml` as the build
   context and its existing Dockerfile. The image supplies the Streamlit
   command, non-root user (UID 10001) and health check used by `--wait`.
@@ -33,8 +39,8 @@ Use `unset DASHBOARD_PORT` after shutdown to restore the default.
 
 Use `docker compose restart dashboard` to restart the app. Restarting
 clears in-memory sessions. No upload volume or credentials are needed.
-Run `docker compose down` to remove the container and project network.
-The local image remains available for reuse.
+Run `docker compose down` to remove both containers and the project network.
+The local images remain available for reuse.
 
 The numbered steps below cover running the same app with plain Docker.
 
@@ -185,18 +191,47 @@ and builds the local image `sales-dashboard:ci`. Docker maps container port
 
 If a run fails, open **Actions → Docker CI**, select the run and expand the
 first failing step. For startup failures, check **Display recent container logs**
-for Streamlit errors. The job allows 90 seconds for Docker health, then expects
+for error and warning counts. The job allows 90 seconds for Docker health, then expects
 HTTP 200 and `ok` from `/_stcore/health`. A healthy server alone does not test
 dashboard calculations. The Python suite covers those separately.
 
 The job checks that the main process runs as UID 10001 and that installed
 packages are compatible. It attempts to remove only `sales-dashboard-ci`
 even after failures. No registry login or cloud credentials are needed.
-The same job validates Compose and builds the dashboard in a project named
-for the workflow run and attempt. DASHBOARD_PORT=0 lets Docker choose a free
-loopback port. Compose waits up to 120 seconds for health. CI checks the
-binding, HTTP 200 with body `ok`, PID 1 effective UID and dependencies.
-Separate steps show recent logs and tear down the project even on failure.
+The required `test` job uses only `contents: read`. It validates Compose,
+builds both images and starts them in a project named for the workflow run
+and attempt. Docker assigns an available loopback port with `DASHBOARD_PORT=0`.
+CI waits up to 120 seconds for health, checks Streamlit over HTTP, verifies
+both PID 1 effective UIDs and dependencies, and rejects any API host binding.
+
+CI streams `tests/compose_probe.py` into the dashboard container. The probe
+connects directly to `api:8000`, checks health and exact calculations and
+expects HTTP 422 for three invalid inputs. Streamlit AppTest uses the fictional
+sample and counts real remote and local calls. Each phase starts a fresh
+AppTest session. Stopping the API must produce a local calculation warning.
+After restart the remote result must return and the warning must disappear.
+
+To repeat the checks locally in a POSIX shell with Docker running, use a
+dedicated project. The exit trap removes its containers and network.
+
+```sh
+(
+  set -e
+  export COMPOSE_PROJECT_NAME="dashboard-check-$$" DASHBOARD_PORT=0
+  trap 'docker compose down --timeout 15 --remove-orphans' EXIT
+  docker compose up -d --build --wait --wait-timeout 120
+  docker compose exec -T dashboard python - online < tests/compose_probe.py
+  docker compose stop api
+  docker compose exec -T dashboard python - offline < tests/compose_probe.py
+  docker compose up -d --no-build --wait --wait-timeout 120
+  docker compose exec -T dashboard python - recovered < tests/compose_probe.py
+)
+```
+
+Even on failure, CI summarizes the last 100 log lines per service using
+`tests/sanitize_logs.awk`. Only fixed labels and counts reach the job log.
+Inspect individual messages locally with fictional data if needed.
+A separate unconditional step tears down the isolated project.
 
 ## Private GHCR releases
 
@@ -270,3 +305,15 @@ then verify health and the dashboard before routing traffic.
 image=ghcr.io/zaghamazeem/sales-analytics-dashboard
 docker pull "$image@sha256:<previous-verified-digest>"
 ```
+
+## Optional revenue API
+
+Build and run the standalone backend using the [README instructions](README.md#revenue-target-api-optional).
+Standalone Streamlit runs independently when `SALES_API_URL` is unset.
+Keep the host binding on loopback. Uvicorn listens on all container interfaces
+on port 8000 as UID 10001. Docker probes `GET /health`.
+
+Keep `Dockerfile.api.dockerignore` synchronized with the explicit paths in
+`Dockerfile.api`. BuildKit mounts the dependency list and pip cache during
+installation. If the build needs the host's trusted CA bundle, use
+`docker build --secret id=pip_ca,src=/etc/ssl/certs/ca-certificates.crt -f Dockerfile.api -t sales-api:lecture6 .`.

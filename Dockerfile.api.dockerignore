@@ -1,0 +1,7 @@
+**
+!requirements-api.txt
+!api/__init__.py
+!api/main.py
+!dashboard/__init__.py
+!dashboard/processing/__init__.py
+!dashboard/processing/sales.py

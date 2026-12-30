@@ -104,6 +104,12 @@ The dashboard does not load dotenv files automatically. See the
 
 ## Run locally with Docker Compose
 
+Compose starts FastAPI first and waits for its health check. Only Streamlit
+publishes a host port. The dashboard uses `SALES_API_URL=http://api:8000`
+on the project network. Only filtered revenue and the target leave Streamlit.
+If a request fails, the target panel warns that it calculated locally.
+Leave `SALES_API_URL` unset for standalone use.
+
 With Docker running and Compose v2 installed, run these commands from the repository root.
 
 ```sh
@@ -196,6 +202,9 @@ and writes a Markdown report. It does not push or deploy.
 
 [Docker CI](.github/workflows/docker-ci.yml) runs the Python suite above and
 tests both Docker and Compose on pull requests targeting `main` and pushes to `main`.
+The required `test` job checks standalone Streamlit, then both Compose services.
+It verifies internal API calls, input rejection, visible fallback during an
+API outage and recovery after restart. Container logs are summarized before cleanup.
 Buildx loads the image locally for testing and reuses layers through GitHub
 Actions cache. See the [Docker guide](DOCKER_GUIDE.md#build-cache-and-base-image-updates)
 for local pip caching and Python image updates.
@@ -207,7 +216,7 @@ for failure diagnostics. The workflow never publishes an image or deploys the ap
 
 ```text
 sales-analytics-dashboard/
-├── compose.yaml            Local Docker Compose service
+├── compose.yaml            Local Docker Compose services
 ├── app.py                  Streamlit entry point
 ├── .streamlit/config.toml  Theme and upload limit
 ├── dashboard/
@@ -308,3 +317,34 @@ Follow the [environment setup](DOCKER_GUIDE.md#private-ghcr-releases)
 before creating any tag. Clear both variables after the first run.
 
 See [read-only verification of the existing v2.1.0 image](GHCR_VERIFICATION.md) for the manual audit and evidence.
+
+## Revenue target API (optional)
+
+The dashboard still runs independently. To run the API alone with Python 3.12,
+install `python -m pip install -r requirements-api.txt` in a virtual environment,
+then run `python -m uvicorn api.main:app --host 127.0.0.1 --port 8000`.
+For Docker, use the following commands from the repository root.
+
+```sh
+docker build -f Dockerfile.api -t sales-api:lecture6 .
+docker run --rm -p 127.0.0.1:8000:8000 sales-api:lecture6
+```
+
+In another terminal, check health and submit amounts in the same currency.
+
+```sh
+curl -fsS http://127.0.0.1:8000/health
+curl -fsS http://127.0.0.1:8000/revenue-target -H 'Content-Type: application/json' \
+  -d '{"actual":"75.00","target":"100.00"}'
+```
+
+Send only `actual` (zero or higher) and `target` (positive) as plain JSON
+numbers or decimal strings. Use strings to avoid rounding in the client.
+Each amount allows 1–18 whole digits and up to two fractional digits.
+Signs, exponents and grouping separators are unsupported. The response contains
+decimal strings for `achievement_percent`, `remaining` and `exceeded_by`, plus
+`status` (`below_target`, `achieved` or `exceeded`). Errors include a JSON
+`detail` field. Bodies above 4096 bytes return 413, unsupported media types
+return 415 and invalid JSON or amounts return 422.
+
+With `requirements-dev.txt` installed, run `python -m pytest -q tests/test_api.py`.
