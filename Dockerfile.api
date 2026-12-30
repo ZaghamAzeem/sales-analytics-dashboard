@@ -1,0 +1,20 @@
+FROM python:3.12.14-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+
+RUN useradd --no-create-home --uid 10001 --shell /usr/sbin/nologin backend
+RUN --mount=type=bind,source=requirements-api.txt,target=/tmp/requirements-api.txt \
+    --mount=type=cache,target=/root/.cache/pip \
+    --mount=type=secret,id=pip_ca,target=/etc/ssl/certs/ca-certificates.crt \
+    python -m pip install -r /tmp/requirements-api.txt
+
+COPY --chmod=u=rwX,go=rX api/__init__.py api/main.py ./api/
+COPY --chmod=u=rwX,go=rX dashboard/__init__.py ./dashboard/
+COPY --chmod=u=rwX,go=rX dashboard/processing/__init__.py dashboard/processing/sales.py ./dashboard/processing/
+
+USER backend
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+CMD ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

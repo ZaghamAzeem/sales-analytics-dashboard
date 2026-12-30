@@ -98,7 +98,7 @@ jobs:
         if: always()
         run: |
           if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
-            docker logs --tail 100 "$CONTAINER"
+            docker logs --tail 100 "$CONTAINER" 2>&1 | awk -f tests/sanitize_logs.awk
           fi
 
       - name: Remove the test container
@@ -109,15 +109,16 @@ jobs:
             docker rm -f "$CONTAINER"
           fi
 
-      - name: Validate and build the Compose dashboard
+      - name: Validate and build both Compose services
         run: |
           docker compose version
           docker compose config --quiet
-          docker compose build dashboard
+          docker compose build api dashboard
 
-      - name: Start Compose and verify dashboard health
+      - name: Start both services and verify dashboard health
+        id: stack
         run: |
-          docker compose up -d --no-build --wait --wait-timeout 120 dashboard
+          docker compose up -d --no-build --wait --wait-timeout 120 api dashboard
           docker compose ps
           container=$(docker compose ps -q dashboard)
           [[ "$(docker inspect -f '{{.State.Health.Status}}' "$container")" == healthy ]]
@@ -128,17 +129,43 @@ jobs:
           status=$(curl -sS --max-time 5 -o "$body" -w '%{http_code}' "http://$address/_stcore/health")
           [[ "$status" == 200 && "$(<"$body")" == ok ]]
 
-      - name: Verify Compose application UID and dependencies
+      - name: Verify both services and internal API isolation
         run: |
-          uid=$(docker compose exec -T dashboard awk '/^Uid:/ {print $3}' /proc/1/status)
-          echo "Application UID: $uid"
-          [[ "$uid" == 10001 ]]
-          docker compose exec -T dashboard python -m pip check
+          for service in api dashboard; do
+            id=$(docker compose ps -q "$service")
+            [[ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" == healthy ]]
+            uid=$(docker compose exec -T "$service" awk '/^Uid:/ {print $3}' /proc/1/status)
+            echo "$service effective UID $uid"
+            [[ "$uid" == 10001 ]]
+            docker compose exec -T "$service" python -m pip check
+          done
+          api=$(docker compose ps -q api)
+          ports=$(docker port "$api")
+          [[ -z "$ports" ]]
+          docker compose exec -T dashboard python - online < tests/compose_probe.py
 
-      - name: Display recent Compose logs
+      - name: Check visible fallback during API outage
+        run: |
+          api=$(docker compose ps -q api)
+          docker compose stop --timeout 15 api
+          [[ "$(docker inspect -f '{{.State.Status}}' "$api")" == exited ]]
+          docker compose exec -T dashboard python - offline < tests/compose_probe.py
+
+      - name: Restore API and verify remote calculations resume
+        if: always() && steps.stack.outcome == 'success'
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 120 api dashboard
+          docker compose exec -T dashboard python - recovered < tests/compose_probe.py
+
+      - name: Collect sanitized Compose logs
         if: always()
-        run: docker compose logs --tail=50 dashboard
+        shell: bash
+        run: |
+          for service in api dashboard; do
+            echo "$service"
+            docker compose logs --no-color --tail=100 "$service" 2>&1 | awk -f tests/sanitize_logs.awk
+          done
 
       - name: Tear down the Compose project
         if: always()
-        run: docker compose down --timeout 15
+        run: docker compose down --timeout 15 --remove-orphans

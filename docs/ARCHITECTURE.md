@@ -2,9 +2,14 @@
 
 Approved design for the [requirements](REQUIREMENTS.md).
 
-## One process, one source of results
+## Standalone and Compose operation
 
-Streamlit serves the interface and handles browser interactions. A single Python process is sufficient for the proposed file size and avoids a separate API or database.
+Streamlit serves the interface and handles browser interactions. Standalone mode calls `dashboard.processing.sales.analyze_revenue_target` directly.
+In Compose, `dashboard/target_client.py` posts only decimal strings for `actual`
+and `target` to `$SALES_API_URL/revenue-target`. FastAPI calls the same function.
+The client uses a three-second socket timeout and validates response size,
+media type, decimal fields and status. A failed request triggers a visible
+local fallback for that rerun. Uploads and filtering stay in Streamlit.
 
     CSV upload → validation → session DataFrame → product and date filters
                                                       ↓

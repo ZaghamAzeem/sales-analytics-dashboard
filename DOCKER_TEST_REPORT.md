@@ -208,3 +208,92 @@ healthy on 127.0.0.1:32768. HTTP 200 with body `ok`, PID 1 effective UID
 UID 10002 in the harness to trigger a failure. Both runs printed Streamlit
 logs and left zero project containers and networks. The host suite passed
 49 tests with 52 deprecation warnings. Hosted Actions remains untested.
+
+## Lecture 6 standalone backend checks
+
+On `feature/advanced-docker-compose`, the first endpoint test run failed to
+import the missing API. After implementation, all 33 API tests passed.
+The existing initial-screen AppTest exceeded three seconds twice. With a
+writable, prewarmed temporary MPLCONFIGDIR the full suite passed (82 tests).
+Host and backend container pip checks passed.
+
+Dockerfile.api passed build checks. The first pip download failed TLS
+verification. The documented BuildKit pip_ca secret resolved it. The first
+container failed to import api.main because directory traversal permissions
+were missing. After correcting COPY permissions and reusing the cached pip
+layer, sales-api:lecture6 was healthy on a temporary loopback port as UID
+10001. Only the five allowlisted Python files appeared under /app. Uvicorn
+listened on 0.0.0.0:8000. Live requests confirmed health, a one-cent
+shortfall above 2^53 and HTTP 422 for negative actual revenue. Shutdown
+completed cleanly and test containers were removed. Dashboard browser
+checks and Compose integration were outside this backend-only run.
+
+## Lecture 6 Compose integration
+
+Local pytest passed 96 tests with 60 Matplotlib deprecation warnings using a
+writable MPLCONFIGDIR. Docker build checks and Compose validation passed.
+Both images built with cached dependency layers. Compose waited for API health
+before starting Streamlit. Both services ran as UID 10001 and passed pip check.
+The dashboard inventory included the client and fictional sample. Only
+Streamlit published a loopback port and its health endpoint returned ok.
+
+Inside the dashboard container, 75 against 100 returned 25 remaining remotely.
+Streamlit AppTest showed 119.60% for the sample against 100000 without warnings.
+Stopping the API preserved the result and displayed the local calculation warning.
+After API restart the client resumed remote analysis. The test project and network
+were removed. GitHub Actions and browser automation were not run.
+
+## Lecture 6 complete integration run (2026-12-30 UTC, Docker clock)
+
+All 15 checks passed locally on the uncommitted feature/advanced-docker-compose
+working tree with Compose v2.40.3, project l6qa45721 and DASHBOARD_PORT=0.
+Only fictional inputs and the bundled sample (PKR 119,600) were used.
+
+| Check | Observed result |
+|---|---|
+| 1. Configuration | `docker compose config --quiet` succeeded. |
+| 2. Images | `docker compose build` built both images using cached layers. |
+| 3. API readiness | API started at 13:42:10.719 UTC and passed its probe at 13:42:16.524 UTC. |
+| 4. Startup order | Compose reported API healthy before starting the dashboard at 13:42:16.969 UTC. |
+| 5. Service listing | `docker compose ps` showed both healthy. Streamlit returned ok on 127.0.0.1:32771. |
+| 6. Internal health | Direct GET from dashboard to http://api:8000/health returned healthy JSON. |
+| 7. Calculations | Against 100, actuals 75, 100 and 125 returned 75%, 100% and 125%, correct statuses and respective remaining/excess pairs 25/0, 0/0 and 0/25. |
+| 8. Rejection | Negative and boolean actual values each returned 422 with JSON detail. |
+| 9. Remote UI | Target 100,000 displayed 119.60%, one remote call, zero local calls and no warning. |
+| 10. Isolation | API port 8000 had a null host binding and docker port returned no mapping. |
+| 11. Privileges | Both PID 1 effective UIDs were 10001. Both pip checks passed. |
+| 12. Outage | After stopping api, target 200,000 displayed 59.80%, one remote attempt, one local calculation and a visible local fallback warning. Revenue stayed unchanged. |
+| 13. Recovery | Restarted api and waited for health. Target 119,600 displayed 100.00% remotely with no local call or warning in the same session. |
+| 14. Standalone | Host AppTest with SALES_API_URL unset showed 119.60% for 100,000 with one local call, zero remote calls and no warning. |
+| 15. Cleanup | Compose down removed both containers and the network. No project containers, networks or volumes remained. Local images were retained. |
+
+Host pytest passed 96 tests in 9.36 seconds with 60 Matplotlib deprecation
+warnings. Host pip check passed. The first urllib health probe received HTTP
+403 with automatic proxy handling. A direct probe with ProxyHandler({}) passed.
+The application already connects directly. No application changes were needed.
+
+UI checks used Streamlit AppTest with call counters wrapping real functions
+inside the dashboard container for checks 9, 12 and 13. They exercised one
+session across the outage. Browser rendering, cold builds and remote CI were
+not tested in this run.
+
+## Docker CI extension review
+
+Local regression run passed 96 tests with 60 Matplotlib deprecation warnings.
+Host pip check passed. Parsed workflow YAML and checked shell syntax with
+bash -n. Both Compose images built with cached layers. A duplicate local start
+during initial creation hit a name conflict. After initialization the sequential
+workflow commands passed on 127.0.0.1:32772 with both services healthy, UID
+10001, clean dependency checks and no published API port.
+
+The new probe passed online, offline and recovered. Each online phase checked
+service DNS, health, exact 75/100 results and three 422 responses. AppTest
+verified 119.60% remotely, 59.80% with visible fallback and 100.00% remotely.
+As a negative control the offline probe failed as expected against a healthy API.
+The local harness then ran the workflow log and teardown commands. Both services
+produced counts only. A synthetic private marker was excluded. No project
+containers, networks or volumes remained.
+
+This replay covered Compose commands and fresh AppTest sessions. GitHub runner
+conditions, the standalone Docker job steps and browser rendering were not
+executed in this replay. Only docker-ci.yml changed under workflows.
