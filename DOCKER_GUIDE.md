@@ -4,6 +4,40 @@ An **image** packages Python, the dashboard and its fictional sample. A
 **container** runs a copy of that image. You can stop the container and
 keep the image for next time.
 
+## Docker Compose
+
+Start Docker and open a terminal in the repository root. With a current
+Compose v2 plugin, run the following commands.
+
+```sh
+docker compose version
+docker compose config --quiet
+docker compose up --build --wait
+docker compose ps
+```
+
+The dashboard runs in the background. Open http://127.0.0.1:8501 once
+Compose reports it healthy. If that port is busy, choose a free port
+before starting. In Bash or Zsh, run `export DASHBOARD_PORT=8502`
+and repeat the commands above. Open http://127.0.0.1:8502 instead.
+Use `unset DASHBOARD_PORT` after shutdown to restore the default.
+
+- `services` lists the containers Compose manages. The single service
+  `dashboard` is the name you use in commands such as `docker compose logs dashboard`.
+- `build: .` uses the directory containing `compose.yaml` as the build
+  context and its existing Dockerfile. The image supplies the Streamlit
+  command, non-root user (UID 10001) and health check used by `--wait`.
+- `ports` maps `127.0.0.1:${DASHBOARD_PORT:-8501}:8501` in host IP,
+  host port, container port order. The host port defaults to 8501 when
+  the variable is unset or empty. Streamlit always listens on 8501 inside.
+
+Use `docker compose restart dashboard` to restart the app. Restarting
+clears in-memory sessions. No upload volume or credentials are needed.
+Run `docker compose down` to remove the container and project network.
+The local image remains available for reuse.
+
+The numbered steps below cover running the same app with plain Docker.
+
 ## 1. Check your setup
 
 Start Docker Desktop in Linux container mode or a recent Docker Engine
@@ -158,6 +192,11 @@ dashboard calculations. The Python suite covers those separately.
 The job checks that the main process runs as UID 10001 and that installed
 packages are compatible. It attempts to remove only `sales-dashboard-ci`
 even after failures. No registry login or cloud credentials are needed.
+The same job validates Compose and builds the dashboard in a project named
+for the workflow run and attempt. DASHBOARD_PORT=0 lets Docker choose a free
+loopback port. Compose waits up to 120 seconds for health. CI checks the
+binding, HTTP 200 with body `ok`, PID 1 effective UID and dependencies.
+Separate steps show recent logs and tear down the project even on failure.
 
 ## Private GHCR releases
 

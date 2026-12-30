@@ -143,3 +143,68 @@ host run covers the unchanged app. No new host suite or hosted run occurred.
 
 Cross-runner artifact transfer, GitHub protection settings, package access,
 visibility, authentication, push and retrieval from real GHCR remain untested.
+
+## Lecture 5 — local Compose validation
+
+Docker Engine 29.9.2 and Compose v2.40.3 ran on Codex Cloud with Python
+3.12.14. The existing virtual environment lacked pytest. A temporary
+environment with requirements-dev.txt passed pip check. The first run
+failed the initial screen test with a read-only Matplotlib cache location.
+With a writable MPLCONFIGDIR and the CI font-cache warmup, all 49 tests
+passed with 52 Matplotlib deprecation warnings.
+
+Dockerfile checks passed without warnings. The initial build failed PyPI
+certificate verification. Retrying the guide's BuildKit pip_ca secret
+command with the host CA bundle built sales-dashboard:2.1.0 locally.
+Compose reused cached layers for both builds. A cold Compose build without
+the local CA workaround remains unverified on this network.
+
+- Compose resolved unset and empty DASHBOARD_PORT to 8501. Separate projects
+  reached healthy on 127.0.0.1 ports 8501 and 18501 with HTTP 200 and
+  `ok` at /_stcore/health.
+- Startup logs showed Streamlit on 8501. PID 1 ran as UID 10001. Container
+  pip check passed, /app held the 14 expected files and there were no mounts.
+- In-container AppTest verified sample revenue, target progress above and
+  below 100%, filters and reset. A filtered CSV round trip passed.
+- Restart returned to healthy. Stop exited 0. This plugin rejected
+  `start --wait`, so we used `start` followed by `up --wait` successfully.
+  Compose down removed the test containers and networks.
+- The new Docker CI step passed locally with the local test image.
+  Hosted Actions and interactive browser testing were not run.
+
+### Follow-up Compose runtime regression
+
+Docker Engine 29.9.2 and Compose v2.40.3 ran the isolated project
+`l5audit7c91`. With DASHBOARD_PORT unset, `docker compose config` resolved
+the repository Dockerfile and loopback port 8501. `docker compose build`
+succeeded with 12 cached steps. Both runs used image ID `541d887b0368`.
+This run did not exercise a cold dependency install.
+
+For each configuration, `docker compose up -d --wait --wait-timeout 120`
+succeeded. Compose ps showed healthy, logs (--tail=50) showed Streamlit
+on internal port 8501, and `docker compose port dashboard 8501` agreed
+with Docker's complete published port list.
+
+| DASHBOARD_PORT | Only host binding | GET /_stcore/health | PID 1 effective UID | Container pip check | Exit on down |
+|---|---|---|---|---|---|
+| Unset | 127.0.0.1:8501 | 200, ok | 10001 | Passed | 0 |
+| 18501 | 127.0.0.1:18501 | 200, ok | 10001 | Passed | 0 |
+
+The UID came from /proc/1/status. After each `docker compose down`,
+Docker events confirmed exit code 0 and project-label queries found zero
+containers and networks. Images were retained.
+
+Host Python 3.12.14 passed `python -m pip check`. With a writable
+MPLCONFIGDIR, `python -m pytest -q` reported 49 passed in 4.26 seconds
+and 52 Matplotlib warnings about deprecated NumPy timedelta behavior.
+
+### Compose CI integration
+
+A local harness parsed docker-ci.yml and confirmed that all original test
+steps matched HEAD. It ran the five added shell steps with isolated project
+names and simulated Actions step conditions. The cached Compose build reached
+healthy on 127.0.0.1:32768. HTTP 200 with body `ok`, PID 1 effective UID
+10001 and container pip check passed. A second run deliberately expected
+UID 10002 in the harness to trigger a failure. Both runs printed Streamlit
+logs and left zero project containers and networks. The host suite passed
+49 tests with 52 deprecation warnings. Hosted Actions remains untested.
