@@ -2,8 +2,10 @@
 import gzip
 import os
 from pathlib import Path
+import re
 import subprocess
 import tarfile
+import zlib
 
 
 def scan(stream):
@@ -31,22 +33,71 @@ for path in output("git", "ls-files", "-co", "--exclude-standard", "-z").split(b
             scan(source)
 print("Git and working files passed")
 
+
+def image_id(service):
+    # Inspect the running container. Compose's image listing can omit the prefix.
+    try:
+        containers = subprocess.check_output(
+            ["docker", "compose", "ps", "-q", service], stderr=subprocess.DEVNULL
+        ).split()
+        if len(containers) != 1:
+            raise SystemExit(f"{service}: expected one running container")
+        value = subprocess.check_output(
+            ["docker", "container", "inspect", "--format", "{{.Image}}", containers[0]],
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        raise SystemExit(f"{service}: Docker container inspection failed") from None
+    match = re.fullmatch(rb"(?:sha256:)?([0-9a-f]{64})", value)
+    if not match:
+        raise SystemExit(f"{service}: invalid image ID from Docker inspection")
+    return "sha256:" + match[1].decode("ascii")
+
+
+def scan_archive(stream):
+    found_file = False
+    with tarfile.open(fileobj=stream, mode="r|") as archive:
+        for entry in archive:
+            if not entry.isfile():
+                continue
+            found_file = True
+            with archive.extractfile(entry) as data:
+                prefix = data.peek(4)[:4]
+                if prefix.startswith(b"\x1f\x8b"):
+                    with gzip.GzipFile(fileobj=data) as layer:
+                        scan(layer)
+                elif prefix == b"\x28\xb5\x2f\xfd":
+                    raise SystemExit("Unsupported zstd layer")
+                else:
+                    scan(data)
+    if not found_file:
+        raise tarfile.ReadError("No files in image archive")
+
+
+def scan_image(service):
+    image = image_id(service)
+    try:
+        process = subprocess.Popen(["docker", "image", "save", image],
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        raise SystemExit(f"{service}: could not start docker image save") from None
+    with process:
+        invalid = False
+        try:
+            scan_archive(process.stdout)
+        except (tarfile.TarError, EOFError, OSError, zlib.error):
+            invalid = True
+        # Drain padding or remaining output before waiting, even for a broken tar.
+        # This avoids a blocked producer and preserves Docker's actual exit status.
+        while process.stdout.read(1024 * 1024):
+            pass
+        status = process.wait()
+        if status:
+            raise SystemExit(f"{service}: docker image save failed (exit {status})")
+        if invalid:
+            raise SystemExit(f"{service}: invalid image archive")
+
+
 for service in ("api", "dashboard", "db"):
-    image = output("docker", "compose", "images", "-q", service).decode().strip()
-    assert image
-    with subprocess.Popen(["docker", "image", "save", image], stdout=subprocess.PIPE) as proc:
-        with tarfile.open(fileobj=proc.stdout, mode="r|") as archive:
-            for entry in archive:
-                if not entry.isfile():
-                    continue
-                with archive.extractfile(entry) as data:
-                    prefix = data.peek(4)[:4]
-                    if prefix.startswith(b"\x1f\x8b"):
-                        scan(gzip.GzipFile(fileobj=data))
-                    elif prefix == b"\x28\xb5\x2f\xfd":
-                        raise SystemExit("Unsupported zstd layer")
-                    else:
-                        scan(data)
-        proc.stdout.read()
-        assert proc.wait() == 0
+    scan_image(service)
     print(service, "image passed")
