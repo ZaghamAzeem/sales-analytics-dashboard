@@ -339,3 +339,36 @@ Docker used its local build cache and the host CA bundle as a build-only pip_ca 
 - Local runs of the CI-only shell probes used the isolated lecture8qa project name in temporary copies. The repository scripts require CI project names. The database volume was preserved.
 - Standalone Streamlit passed loopback health, UID, inventory, sample totals, targets above and below revenue, filtering, export control availability, offline calculation and settings fallback. The test container stopped and was removed.
 - Hosted Actions, simultaneous three-service Compose recreation, the image archive secret scan and live Streamlit-to-FastAPI history retrieval remain unverified locally. Host AppTest exercised history using simulated HTTP responses.
+
+## Lecture 9 local verification
+
+Base 1314763, Python 3.12.14, Docker 29.9.2 (rootless VFS), Compose 2.40.3.
+All inputs were fictional. Host pytest passed 150 tests with 60 warnings.
+Host, API and dashboard pip checks passed. Docker build checks passed for
+the dashboard. The default container trust store failed to verify pip TLS.
+All three images built with the existing pip_ca BuildKit secret supplied
+from the host CA bundle. Builds reused cached layers. No CA was added to
+the application sources. Standalone Streamlit reported healthy on a free
+loopback port, served ok as UID 10001 and stopped cleanly.
+
+Nginx 1.30.9 Alpine passed nginx -t as UID 101. The three running services
+in dashboard-ci-9-1 published only 127.0.0.1:18089. Both health endpoints,
+security headers, 400 for an invalid host, 403 for a foreign WebSocket
+origin, 413 for excessive Content-Length and the log canary check passed.
+An isolated echo upstream on the frontend network verified encoded paths,
+repeated query keys, Host with port and replacement of spoofed forwarding
+headers through the default 8080 binding. The dashboard replacement probe
+reserved the old IP and observed recovery without proxy restart. API online,
+offline and recovered probes passed.
+
+Playwright with system Chromium verified a working WebSocket, fictional
+sample interaction, rejection at 10,000,001 bytes, upload at 10,000,000
+bytes and CSV download. The initial 10 MiB browser case was rejected by
+Streamlit before upload. The Python validator separately passed the 10 MiB
+boundary and rejected one additional byte.
+
+The Docker filesystem filled during full stack setup. After clearing the
+build package cache and removing temporary PostgreSQL and maintenance images,
+local checks excluded the running database. Full database isolation, migration,
+history, persistence and whole-stack recreation require the updated CI run.
+GitHub Actions was not executed. Test containers and networks were removed.

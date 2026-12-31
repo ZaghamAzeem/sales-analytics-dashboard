@@ -122,9 +122,9 @@ The dashboard does not load dotenv files automatically. See the
 
 See the [PostgreSQL setup and migration guide](docs/POSTGRESQL_GUIDE.md). New installations start empty. Refresh history to see the last ten saved profiles. Use the sidebar buttons to save or load it.
 
-Compose runs PostgreSQL and FastAPI. Streamlit waits for FastAPI health. Only Streamlit
-publishes a host port. The dashboard uses `SALES_API_URL=http://api:8000`
-on the project network. Calculations send only filtered revenue and the target. Saving sends only the three profile fields.
+Compose runs PostgreSQL and FastAPI. Streamlit waits for FastAPI health. Only Nginx
+publishes a loopback port and proxies HTTP and WebSockets to Streamlit. The dashboard uses `SALES_API_URL=http://api:8000`
+on the internal application network. Calculations send only filtered revenue and the target. Saving sends only the three profile fields.
 If a request fails, the target panel warns that it calculated locally.
 Leave `SALES_API_URL` unset for standalone use.
 
@@ -140,11 +140,11 @@ docker compose up --build --wait
 docker compose ps
 ```
 
-Open [the dashboard](http://127.0.0.1:8501). To use another host port,
-run `DASHBOARD_PORT=8502 docker compose up --build --wait` in a POSIX shell
-and open http://127.0.0.1:8502. Only the Docker host can connect.
+Open [the dashboard](http://127.0.0.1:8080). To use another host port,
+run `NGINX_PORT=9090 docker compose up --build --wait` in a POSIX shell
+and open http://127.0.0.1:9090. Only the Docker host can connect.
 
-Run `docker compose logs dashboard` to inspect startup and `docker compose down`
+Run `docker compose logs nginx dashboard` to inspect startup and `docker compose down`
 to clean up. Uploaded data stays in session memory. See the
 [Compose guide](DOCKER_GUIDE.md#docker-compose) for details.
 
@@ -226,7 +226,7 @@ and writes a Markdown report. It does not push or deploy.
 [Docker CI](.github/workflows/docker-ci.yml) runs the Python suite above and
 tests both Docker and Compose on pull requests targeting `main` and pushes to `main`.
 The required `test` job uses only `contents: read`. It checks standalone
-Streamlit, then runs the original dashboard and API checks with PostgreSQL
+Streamlit, then tests Nginx recovery, browser uploads and the original dashboard and API checks with PostgreSQL
 absent, including API outage and recovery. It then starts PostgreSQL 17
 and tests schema constraints, restricted permissions, API and dashboard
 settings, database outages, and persistence after replacing all containers.

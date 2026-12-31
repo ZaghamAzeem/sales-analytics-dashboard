@@ -50,7 +50,8 @@ esac
             raw = buffer.getvalue()
         (secrets / "archive").write_bytes(raw)
         env = dict(os.environ, PATH=f"{tmp_path}:{os.environ['PATH']}", BARE=DIGEST,
-                   INSPECT=identifier, STATUS=str(status), QA_SECRET_DIR="secrets", QA_MIGRATION_CONTAINER="container-id")
+                   INSPECT=identifier, QA_STANDALONE_IMAGE="sha256:" + DIGEST,
+                   STATUS=str(status), QA_SECRET_DIR="secrets", QA_MIGRATION_CONTAINER="container-id")
         result = subprocess.run([sys.executable, SCRIPT], cwd=tmp_path, env=env,
                                 capture_output=True, timeout=15)
         assert MARKER not in result.stdout + result.stderr
@@ -62,7 +63,7 @@ esac
 @pytest.mark.parametrize("identifier", [DIGEST, "sha256:" + DIGEST])
 def test_export_uses_full_inspected_id(run_scan, identifier):
     result = run_scan(identifier=identifier)
-    assert result.returncode == 0 and result.stdout.count(b"image passed") == 4
+    assert result.returncode == 0 and result.stdout.count(b"image passed") == 6
 
 
 @pytest.mark.parametrize("identifier", ["", "abc123", "sha256:" + "x"*64, DIGEST+"\n"+DIGEST])

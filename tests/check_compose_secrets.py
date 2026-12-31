@@ -76,7 +76,12 @@ def scan_archive(stream):
 
 
 def scan_image(service):
-    image = image_id(service)
+    if service == "standalone":
+        image = os.environ["QA_STANDALONE_IMAGE"]
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+            raise SystemExit("Invalid standalone image ID")
+    else:
+        image = image_id(service)
     try:
         process = subprocess.Popen(["docker", "image", "save", image],
                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -99,6 +104,6 @@ def scan_image(service):
             raise SystemExit(f"{service}: invalid image archive")
 
 
-for service in ("api", "dashboard", "db", "migrate"):
+for service in ("api", "dashboard", "db", "migrate", "nginx", "standalone"):
     scan_image(service)
     print(service, "image passed")

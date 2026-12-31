@@ -14,7 +14,7 @@ docker compose exec -u postgres db psql -U dashboard_app -d sales_dashboard -c '
 docker compose down
 ```
 
-Standalone Streamlit needs none of these steps. Only the API joins both the default network and the internal database network. PostgreSQL listens at `db:5432` without a host mapping. The TCP health check waits for the final server because the temporary bootstrap server uses a Unix socket. It checks readiness only. The CI probe also verifies authenticated access and permissions. API health and revenue calculations remain independent of database readiness.
+Standalone Streamlit needs none of these steps. Only the API joins both the internal application network and the internal database network. PostgreSQL listens at `db:5432` without a host mapping. The TCP health check waits for the final server because the temporary bootstrap server uses a Unix socket. It checks readiness only. The CI probe also verifies authenticated access and permissions. API health and revenue calculations remain independent of database readiness.
 
 ## Credentials
 

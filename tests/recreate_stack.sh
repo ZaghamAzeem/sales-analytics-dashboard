@@ -22,10 +22,10 @@ print(json.dumps([data, history], sort_keys=True))
 PY
 }
 check_stack() {
-    for service in api db dashboard; do
+    for service in api db dashboard nginx; do
         id=$(docker compose ps -q "$service")
         [[ $(docker inspect -f '{{.State.Health.Status}}' "$id") == healthy ]]
-        if [[ $service != dashboard ]]; then
+        if [[ $service != nginx ]]; then
             ports=$(docker port "$id")
             [[ -z $ports ]]
         fi

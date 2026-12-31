@@ -37,7 +37,7 @@ local fallback for that rerun. Uploads and filtering stay in Streamlit.
 
 Target Python 3.12 with tested dependency versions in requirements.txt. The planned launch command from the project root is `python -m streamlit run app.py`. Use relative paths, disable usage telemetry and avoid logging raw sales records. A session reset or server restart requires re-upload.
 
-For future Docker deployment, run as a non-root user, bind to 0.0.0.0 inside the container and configure the port externally (default 8501). Probe /_stcore/health. An AWS ECS Fargate service behind an HTTPS Application Load Balancer is one option. Protect access before exposing sales data, support WebSockets and use session affinity for multiple replicas. Measure peak memory with concurrent uploads before selecting task size. The upload cap limits input bytes, not total memory use.
+For standalone Docker operation, run as a non-root user, bind to 0.0.0.0 inside the container and configure the port externally (default 8501). Probe /_stcore/health. An AWS ECS Fargate service behind an HTTPS Application Load Balancer is one option. Protect access before exposing sales data, support WebSockets and use session affinity for multiple replicas. Measure peak memory with concurrent uploads before selecting task size. The upload cap limits input bytes, not total memory use.
 
 ## PostgreSQL foundation
 
@@ -45,10 +45,32 @@ See [PostgreSQL setup](POSTGRESQL_GUIDE.md). FastAPI uses Psycopg 3 in synchrono
 
 ## CI service boundaries
 
-Docker CI keeps one required job, `test`. It exercises standalone Streamlit, then Streamlit and FastAPI without PostgreSQL, then the complete stack. The database is reachable from FastAPI as `db:5432` on the internal network. Only Streamlit publishes a loopback port. A database outage must leave the revenue endpoint usable while settings operations report failure.
+Docker CI keeps one required job, `test`. It exercises standalone Streamlit, then Streamlit and FastAPI without PostgreSQL, then the complete stack. The database is reachable from FastAPI as `db:5432` on the internal network. Only Nginx publishes a loopback port. A database outage must leave the revenue endpoint usable while settings operations report failure.
 
 The test project is `dashboard-ci-<run ID>-<attempt>`. Its named volume survives the intermediate Compose teardown. CI compares the profile and timestamp after container replacement, then verifies ownership before final volume deletion. See the [database test sequence](POSTGRESQL_GUIDE.md#docker-ci).
 
 ## Settings storage and maintenance
 
 SQLAlchemy 2 maps both tables and manages a bounded, lazy Psycopg 3 pool per worker. Each save uses one session transaction for the settings upsert and the foreign-key-linked snapshot. PostgreSQL supplies the saved timestamp. Streamlit explicitly requests recent history over HTTP. The restricted runtime can select and append history but cannot edit it. Only the one-shot maintenance service applies Alembic revisions. See the [upgrade procedure](POSTGRESQL_GUIDE.md#upgrade-an-existing-volume).
+
+## Local HTTP reverse proxy
+
+    127.0.0.1:8080 → nginx → dashboard:8501 → api:8000 → db:5432
+                         frontend      application    database
+
+Each network connects adjacent services. The internal database network also
+accepts the explicit maintenance job. Neither Nginx nor Streamlit receives a
+database secret. The dashboard calls FastAPI server-side. Nginx has a single
+application upstream and no API route.
+
+Nginx accepts localhost and 127.0.0.1 with the browser's port. A URI-less
+proxy_pass preserves paths and queries. The header allowlist passes Origin,
+cookies, XSRF and WebSocket negotiation fields and rebuilds forwarding data
+from the connection. Streamlit retains its own CORS and XSRF checks.
+The 11 MiB request ceiling includes multipart framing around the configured 10 MB upload limit.
+Streaming requests and responses avoids proxy buffering. Temporary files
+are confined to memory-backed storage.
+
+Docker DNS refreshes the shared upstream every five seconds. During replacement
+requests may fail briefly. Existing sessions and uploads cannot survive a
+dashboard process restart. The proxy never requires database readiness.
