@@ -44,3 +44,7 @@ Install documented dependencies in a clean Python 3.12 environment. Start from t
 ## Shared settings
 
 Save a fictional profile, open a new session and verify defaults until Load saved settings is clicked. Verify the company, currency and target restore without restoring any sales rows. Check replacement requires confirmation and invalid inputs leave the profile unchanged. Stop the database and verify both actions report failure while the report remains usable. In standalone mode verify both buttons are disabled.
+
+## Lecture 8
+
+Verify fresh and repeated migrations, empty and populated Lecture 7 adoption, schema drift refusal and exact timestamp preservation. Force a failed history insert during creation and replacement. Neither operation may leave a partial change. Check bounded pooling, recovery, read-only history, restricted permissions and a separate database restore. History refresh must preserve drafts during an outage.

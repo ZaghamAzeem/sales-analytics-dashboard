@@ -236,3 +236,7 @@ __marimo__/
 
 # Local Compose credentials
 /secrets/
+
+# Local database archives
+/backups/
+*.dump

@@ -11,9 +11,13 @@ keep the image for next time.
 Start Docker and open a terminal in the repository root. With a current
 Compose v2 plugin, run the following commands.
 
+**Existing Lecture 7 volume?** Follow the [upgrade procedure](docs/POSTGRESQL_GUIDE.md#upgrade-an-existing-volume) before running the fresh installation commands below.
+
 ```sh
 docker compose version
 python3 scripts/setup_secrets.py
+docker compose up -d --wait db
+docker compose run --rm --build migrate
 docker compose config --quiet
 docker compose up --build --wait
 docker compose ps

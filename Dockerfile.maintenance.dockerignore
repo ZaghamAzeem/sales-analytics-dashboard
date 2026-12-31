@@ -1,0 +1,9 @@
+**
+!requirements-maintenance.txt
+!database/migrate.py
+!database/verify.py
+!database/migrations/env.py
+!database/migrations/versions/baseline.py
+!database/migrations/versions/history.py
+!database/migrations/baseline.sql
+!database/migrations/history.sql

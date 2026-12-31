@@ -1,4 +1,15 @@
 services:
+  migrate:
+    profiles: [maintenance]
+    build:
+      context: .
+      dockerfile: Dockerfile.maintenance
+    networks: [database]
+    secrets: [db_admin_password]
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build:
       context: .

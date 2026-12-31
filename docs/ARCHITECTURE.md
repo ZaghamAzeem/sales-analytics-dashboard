@@ -48,3 +48,7 @@ See [PostgreSQL setup](POSTGRESQL_GUIDE.md). FastAPI uses Psycopg 3 in synchrono
 Docker CI keeps one required job, `test`. It exercises standalone Streamlit, then Streamlit and FastAPI without PostgreSQL, then the complete stack. The database is reachable from FastAPI as `db:5432` on the internal network. Only Streamlit publishes a loopback port. A database outage must leave the revenue endpoint usable while settings operations report failure.
 
 The test project is `dashboard-ci-<run ID>-<attempt>`. Its named volume survives the intermediate Compose teardown. CI compares the profile and timestamp after container replacement, then verifies ownership before final volume deletion. See the [database test sequence](POSTGRESQL_GUIDE.md#docker-ci).
+
+## Settings storage and maintenance
+
+SQLAlchemy 2 maps both tables and manages a bounded, lazy Psycopg 3 pool per worker. Each save uses one session transaction for the settings upsert and the foreign-key-linked snapshot. PostgreSQL supplies the saved timestamp. Streamlit explicitly requests recent history over HTTP. The restricted runtime can select and append history but cannot edit it. Only the one-shot maintenance service applies Alembic revisions. See the [upgrade procedure](POSTGRESQL_GUIDE.md#upgrade-an-existing-volume).

@@ -7,3 +7,5 @@
 !dashboard/processing/__init__.py
 !dashboard/processing/sales.py
 secrets/
+!api/models.py
+!api/database.py
