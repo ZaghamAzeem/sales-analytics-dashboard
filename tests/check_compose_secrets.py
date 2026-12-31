@@ -35,11 +35,12 @@ print("Git and working files passed")
 
 
 def image_id(service):
-    # Inspect the running container. Compose's image listing can omit the prefix.
+    # Inspect the actual container, including the completed migration job.
     try:
-        containers = subprocess.check_output(
+        containers = ([os.environ["QA_MIGRATION_CONTAINER"]] if service == "migrate"
+                      else subprocess.check_output(
             ["docker", "compose", "ps", "-q", service], stderr=subprocess.DEVNULL
-        ).split()
+        ).split())
         if len(containers) != 1:
             raise SystemExit(f"{service}: expected one running container")
         value = subprocess.check_output(
@@ -98,6 +99,6 @@ def scan_image(service):
             raise SystemExit(f"{service}: invalid image archive")
 
 
-for service in ("api", "dashboard", "db"):
+for service in ("api", "dashboard", "db", "migrate"):
     scan_image(service)
     print(service, "image passed")

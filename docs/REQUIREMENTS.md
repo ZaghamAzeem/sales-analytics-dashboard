@@ -42,3 +42,7 @@ Use Python, Streamlit, Pandas and Matplotlib. Run locally without Codex, an AWS 
 ## Optional settings persistence
 
 Allow explicit Save settings and Load saved settings through FastAPI for one shared training profile. Protect existing entries with confirmation. Limit persistence to company, display currency, optional positive decimal target and server timestamp. Keep standalone operation and session data available during failures.
+
+## Lecture 8 history
+
+Retain one settings-only snapshot per committed save. Expose bounded read-only history through FastAPI and an explicit Streamlit refresh. Schema changes require a separate maintenance process. No sales or customer records may enter settings or history.

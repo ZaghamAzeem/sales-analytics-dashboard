@@ -15,7 +15,10 @@ with urlopen("http://localhost:8000/settings", timeout=10) as response:
 assert data == dict(company_name="Fictional Retail", currency="EUR",
                     revenue_target="150000.75", updated_at=data["updated_at"])
 assert data["updated_at"]
-print(json.dumps(data, sort_keys=True))
+with urlopen("http://localhost:8000/settings/history", timeout=10) as response:
+    history = json.load(response)
+assert history[0]["saved_at"] == data["updated_at"]
+print(json.dumps([data, history], sort_keys=True))
 PY
 }
 check_stack() {

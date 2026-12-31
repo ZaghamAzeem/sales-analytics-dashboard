@@ -4,13 +4,24 @@ import json
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from contextlib import asynccontextmanager
+from fastapi import Query, Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from api.settings import SavedSettings, SettingsInput, load_settings, save_settings
+from api.database import engine
+from api.settings import Snapshot, recent_history, SavedSettings, SettingsInput, load_settings, save_settings
 from dashboard.processing.sales import analyze_revenue_target
 
-app = FastAPI(title="Revenue Target API")
+
+@asynccontextmanager
+async def lifespan(app):
+    try:
+        yield
+    finally:
+        engine.dispose()
+
+
+app = FastAPI(lifespan=lifespan, title="Revenue Target API")
 MAX_BODY_BYTES = 4096
 AMOUNT = r"^[0-9]{1,18}(?:\.[0-9]{1,2})?$"
 
@@ -80,6 +91,11 @@ def database_readiness():
     # A successful query also verifies access to the initialized table.
     load_settings()
     return {"status": "ready"}
+
+
+@app.get("/settings/history", response_model=list[Snapshot])
+def get_history(limit: int = Query(10, ge=1, le=50)):
+    return recent_history(limit)
 
 
 @app.get("/settings", response_model=SavedSettings)

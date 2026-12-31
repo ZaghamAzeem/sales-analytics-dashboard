@@ -129,7 +129,8 @@ jobs:
           python scripts/setup_secrets.py
           docker compose config --quiet
           docker build --check -f Dockerfile.api .
-          docker compose build api dashboard
+          docker build --check -f Dockerfile.maintenance .
+          docker compose build api dashboard migrate
 
       - name: Start the original two services and verify dashboard health
         id: stack
@@ -176,12 +177,21 @@ jobs:
       - name: Start PostgreSQL and check schema, role and secret isolation
         run: |
           docker compose up -d --no-build --wait --wait-timeout 120 db
+          docker compose run --rm -T migrate
+          export QA_MIGRATION_CONTAINER="${COMPOSE_PROJECT_NAME}-migration-check"
+          docker compose run --name "$QA_MIGRATION_CONTAINER" -T migrate
           bash tests/database_probe.sh
+          docker compose exec -T api python - < tests/permissions_probe.py
+          bash tests/migration_probe.sh
           python tests/check_compose_secrets.py
+          docker rm "$QA_MIGRATION_CONTAINER"
 
       - name: Verify settings persistence and independent revenue calculations
         run: |
+          bash tests/rollback_probe.sh
           docker compose exec -T api python - online < tests/settings_probe.py
+          bash tests/rollback_probe.sh
+          docker compose exec -T api python - < tests/pool_probe.py
           docker compose stop db
           docker compose exec -T api python - offline < tests/settings_probe.py
           docker compose exec -T dashboard python - offline < tests/settings_ui_probe.py

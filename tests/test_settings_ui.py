@@ -80,3 +80,40 @@ def test_session_only(monkeypatch):
     app = AppTest.from_file("app.py", default_timeout=30).run()
     assert app.button(key="save_settings").disabled
     assert app.button(key="load_settings").disabled
+    assert not any(button.key == "refresh_history" for button in app.button)
+
+
+def test_recent_history(ui):
+    app, client = ui
+    app.text_input(key="company").set_value("Unsaved")
+    reply(client, 200)
+    row = dict(history_id=1, company_name="Training", currency="USD",
+               saved_at="2026-01-01T12:00:00Z", revenue_target="999999999999999999.99")
+    response = client.getresponse.return_value
+    response.read.return_value = json.dumps([row]).encode()
+    app.button(key="refresh_history").click().run()
+    assert not app.exception
+    assert client.request.call_args.args == ("GET", "/settings/history?limit=10")
+    assert app.table[0].value["Target"].iloc[0] == "999,999,999,999,999,999.99"
+    response.read.return_value = b"[]"
+    app.button(key="refresh_history").click().run()
+    assert not app.table and any("No settings" in c.value for c in app.caption)
+    for status in (200, 503):
+        reply(client, status)
+        app.button(key="refresh_history").click().run()
+        assert app.warning and not app.exception
+        assert app.text_input(key="company").value == "Unsaved"
+
+
+def test_save_refreshes_open_history_without_losing_success(ui):
+    app, client = ui
+    reply(client, 200)
+    response = client.getresponse.return_value
+    response.read.return_value = b"[]"
+    app.button(key="refresh_history").click().run()
+    reply(client, 200, company_name="Retail Company", currency="PKR",
+          revenue_target=None, updated_at="2026-01-01T12:00:00Z")
+    # The second call gets an invalid history response after a valid save.
+    app.button(key="save_settings").click().run()
+    assert app.success and app.warning and not app.exception
+    assert client.request.call_args.args == ("GET", "/settings/history?limit=10")

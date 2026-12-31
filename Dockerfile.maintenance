@@ -1,0 +1,19 @@
+FROM scratch AS source
+COPY database/migrate.py database/verify.py /database/
+COPY database/migrations/env.py database/migrations/baseline.sql database/migrations/history.sql /database/migrations/
+COPY database/migrations/versions/baseline.py database/migrations/versions/history.py /database/migrations/versions/
+
+FROM python:3.12.14-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+
+RUN useradd --no-create-home --uid 10001 --shell /usr/sbin/nologin backend
+RUN --mount=type=bind,source=requirements-maintenance.txt,target=/tmp/requirements-maintenance.txt \
+    --mount=type=cache,target=/root/.cache/pip \
+    --mount=type=secret,id=pip_ca,target=/etc/ssl/certs/ca-certificates.crt \
+    python -m pip install -r /tmp/requirements-maintenance.txt
+
+COPY --from=source --chmod=u=rwX,go=rX / ./
+USER backend
+CMD ["python", "-m", "database.migrate"]

@@ -36,6 +36,8 @@ def persist(action):
                            revenue_target=format(target, ".2f") if target is not None else None)
             result = settings_client.exchange(profile, replace=pending == ("save", draft))
             message = "Settings saved."
+            if "recent_history" in state:
+                refresh_history()
         else:
             result = settings_client.exchange()
             if result is None:
@@ -63,7 +65,7 @@ def persistence_controls():
     if disabled:
         st.caption("Session only. Connect the settings API to save or load.")
     else:
-        st.caption("One shared profile. Only company, currency and target are saved.")
+        st.caption("One shared profile. Each save retains company, currency and target in history.")
     st.button("Save settings", key="save_settings", on_click=persist, args=("save",),
               disabled=disabled, width="stretch")
     st.button("Load saved settings", key="load_settings", on_click=persist, args=("load",),
@@ -74,6 +76,33 @@ def persistence_controls():
         {"info": st.info, "warning": st.warning, "error": st.error, "success": st.success}[kind](message)
     else:
         st.session_state.pop("confirm_settings", None)
+
+
+def refresh_history():
+    try:
+        st.session_state.recent_history = settings_client.exchange(history=True)
+    except settings_client.Unavailable:
+        st.session_state.recent_history = None
+
+
+def render_history():
+    with st.expander("Recent settings history"):
+        if not settings_client.enabled():
+            st.caption("Connect the settings API to view history.")
+            return
+        st.button("Refresh history", key="refresh_history", on_click=refresh_history)
+        if "recent_history" not in st.session_state:
+            return
+        rows = st.session_state.recent_history
+        if rows is None:
+            st.warning("Settings history is temporarily unavailable.")
+        elif not rows:
+            st.caption("No settings have been saved yet.")
+        else:
+            st.table([{"Saved at": row["saved_at"], "Company": row["company_name"],
+                       "Currency": row["currency"],
+                       "Target": format(Decimal(row["revenue_target"]), ",.2f")
+                       if row["revenue_target"] else "—"} for row in rows])
 
 
 def render_settings():
@@ -89,6 +118,7 @@ def render_settings():
         if raw and target is None:
             st.warning("Enter a target greater than zero with up to two decimal places.")
         persistence_controls()
+    render_history()
     return company.strip() or "Retail Company", currency, target
 
 

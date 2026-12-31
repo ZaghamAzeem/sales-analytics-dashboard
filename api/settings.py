@@ -1,16 +1,15 @@
 """Single-profile persistence for the internal settings API."""
 
-import os
-from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
-from pathlib import Path
 from typing import Literal
 
-import psycopg
-from fastapi import HTTPException
-from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+
+from api.database import transaction
+from api.models import History, Settings
 
 
 class SettingsInput(BaseModel):
@@ -41,42 +40,44 @@ class SavedSettings(BaseModel):
     updated_at: datetime
 
 
-@contextmanager
-def database():
-    try:
-        password = Path(os.environ["DB_PASSWORD_FILE"]).read_text(encoding="ascii").strip()
-        if not password or "\x00" in password:
-            raise OSError("Invalid secret")
-        with psycopg.connect(
-            host="db", port=5432, dbname="sales_dashboard", user="dashboard_app",
-            password=password, row_factory=dict_row, connect_timeout=3,
-            options="-c statement_timeout=3000 -c lock_timeout=2000",
-        ) as connection:
-            yield connection
-    except (OSError, KeyError, UnicodeError, psycopg.Error):
-        raise HTTPException(503, "Settings database unavailable") from None
+class Snapshot(BaseModel):
+    history_id: int
+    company_name: str
+    currency: str
+    revenue_target: Decimal | None
+    saved_at: datetime
 
 
 def load_settings():
-    with database() as connection:
-        return connection.execute("""
-            SELECT company_name, currency, revenue_target, updated_at
-            FROM dashboard.dashboard_settings WHERE id = 1
-        """).fetchone()
+    with transaction() as session:
+        row = session.get(Settings, 1)
+        return SavedSettings.model_validate(row, from_attributes=True) if row else None
+
+
+def recent_history(limit: int):
+    query = select(History).where(History.settings_id == 1).order_by(History.history_id.desc())
+    with transaction() as session:
+        return [Snapshot.model_validate(row, from_attributes=True)
+                for row in session.scalars(query.limit(limit))]
 
 
 def save_settings(profile: SettingsInput, *, create_only: bool = False):
-    target = Decimal(profile.revenue_target) if profile.revenue_target is not None else None
-    insert = """
-        INSERT INTO dashboard.dashboard_settings (company_name, currency, revenue_target)
-        VALUES (%s, %s, %s) ON CONFLICT (id)
-    """
-    conflict = "DO NOTHING" if create_only else """
-        DO UPDATE SET company_name = EXCLUDED.company_name,
-                      currency = EXCLUDED.currency,
-                      revenue_target = EXCLUDED.revenue_target
-    """
-    returning = " RETURNING company_name, currency, revenue_target, updated_at"
-    with database() as connection:
-        return connection.execute(insert + conflict + returning,
-                                  (profile.company_name, profile.currency, target)).fetchone()
+    fields = profile.model_dump()
+    if profile.revenue_target is not None:
+        fields["revenue_target"] = Decimal(profile.revenue_target)
+    statement = insert(Settings).values(**fields)
+    if create_only:
+        statement = statement.on_conflict_do_nothing(index_elements=[Settings.id])
+    else:
+        statement = statement.on_conflict_do_update(
+            index_elements=[Settings.id],
+            set_={key: statement.excluded[key] for key in fields},
+        )
+    with transaction() as session:
+        row = session.scalar(statement.returning(Settings))
+        if row is None:
+            return None
+        saved = SavedSettings.model_validate(row, from_attributes=True)
+        session.add(History(settings_id=row.id, saved_at=row.updated_at,
+                            **saved.model_dump(exclude={"updated_at"})))
+        return saved

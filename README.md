@@ -42,6 +42,8 @@ restores those fields without changing uploads or filters. If your entries diffe
 from the defaults and saved profile, click Load again to confirm replacement.
 Editing a field cancels a pending confirmation. Nothing saves or loads automatically.
 
+**Recent settings history** retains a snapshot for every successful save. Select **Refresh history** to see the newest ten without replacing your draft.
+
 A success message includes the saved timestamp. If a save cannot be confirmed,
 check the saved profile with Load before retrying. Outages leave the current
 entries usable. Without `SALES_API_URL`, both buttons are disabled and settings
@@ -118,7 +120,7 @@ The dashboard does not load dotenv files automatically. See the
 
 ## Run locally with Docker Compose
 
-See the [PostgreSQL setup and migration guide](docs/POSTGRESQL_GUIDE.md). The settings table starts empty. Use the sidebar buttons to save or load it.
+See the [PostgreSQL setup and migration guide](docs/POSTGRESQL_GUIDE.md). New installations start empty. Refresh history to see the last ten saved profiles. Use the sidebar buttons to save or load it.
 
 Compose runs PostgreSQL and FastAPI. Streamlit waits for FastAPI health. Only Streamlit
 publishes a host port. The dashboard uses `SALES_API_URL=http://api:8000`
@@ -128,8 +130,12 @@ Leave `SALES_API_URL` unset for standalone use.
 
 With Docker running and Compose v2 installed, run these commands from the repository root.
 
+**Existing Lecture 7 volume?** Follow the [upgrade procedure](docs/POSTGRESQL_GUIDE.md#upgrade-an-existing-volume) before running the fresh installation commands below.
+
 ```sh
 python3 scripts/setup_secrets.py
+docker compose up -d --wait db
+docker compose run --rm --build migrate
 docker compose up --build --wait
 docker compose ps
 ```

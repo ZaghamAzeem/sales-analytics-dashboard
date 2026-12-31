@@ -327,3 +327,15 @@ The workflow preserves the required `test` job and completes the original two-se
 A disposable Docker volume with both Compose ownership labels was removed successfully. Repeated cleanup passed with the volume absent. Mocked Docker cases verified refusal for incorrect project and label values. A synthetic log test verified only fixed counters were emitted. No pre-existing volume was removed.
 
 These checks supplement the earlier three-service runtime exercise with repackaged images. The revised workflow has not run on GitHub-hosted runners. The unmodified three-image configuration and interruption handling there remain unverified.
+
+## Lecture 8 local verification
+
+Branch `feature/advanced-postgresql` based on `977347d`. The host suite passed 149 tests with 60 Matplotlib/NumPy deprecation warnings. Dependency checks passed on the host and in the API and standalone dashboard. Compose configuration and all three Dockerfile checks passed.
+
+Docker used its local build cache and the host CA bundle as a build-only pip_ca secret after the default certificate chain failed. The combined build exceeded local VFS disk space. After clearing build caches, the API, maintenance and dashboard images built in stages under local QA names. No release image was published or retagged.
+
+- Disposable PostgreSQL 17.12 passed fresh migration and repeat execution. A temporary cluster loaded the original Lecture 7 fixture. Empty and populated adoption, exact timestamp and maximum Decimal preservation, single backfill, drift and unknown revision rejection, dump and separate database restore passed. A restricted save after restore succeeded.
+- FastAPI ran as UID 10001. Forced history failures rolled back creation and replacement. Concurrent first saves against an empty schema copy returned 200 and 412 with one snapshot. Concurrent replacements, five-connection limit, session release, foreign key and permission checks, outage and restart recovery passed.
+- Local runs of the CI-only shell probes used the isolated lecture8qa project name in temporary copies. The repository scripts require CI project names. The database volume was preserved.
+- Standalone Streamlit passed loopback health, UID, inventory, sample totals, targets above and below revenue, filtering, export control availability, offline calculation and settings fallback. The test container stopped and was removed.
+- Hosted Actions, simultaneous three-service Compose recreation, the image archive secret scan and live Streamlit-to-FastAPI history retrieval remain unverified locally. Host AppTest exercised history using simulated HTTP responses.
