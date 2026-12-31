@@ -59,16 +59,30 @@ assert "ProxyCanary" not in docker("compose", "logs", "nginx")
 # does not establish whether Nginx accidentally exposed a FastAPI route.
 shell = probe("/", 200)
 assert b"<html" in shell.lower()
+connection = HTTPConnection(address, timeout=5)
+try:
+    connection.request("GET", "/_stcore/health")
+    health = connection.getresponse()
+    assert health.read() == b"ok"
+    cookie = health.getheader("Set-Cookie").split(";", 1)[0]
+    assert cookie.startswith("_streamlit_xsrf=")
+    xsrf = {"Cookie": cookie, "X-Xsrftoken": cookie.split("=", 1)[1]}
+finally:
+    connection.close()
+
 for prefix in ("", "/api"):
     for route in ("/health", "/ready/db", "/settings", "/settings/history",
                   "/revenue-target", "/openapi.json", "/docs"):
         assert probe(prefix + route, 200) == shell, prefix + route
     for method, route in (("POST", "/revenue-target"), ("PUT", "/settings")):
-        connection = HTTPConnection(address, timeout=5)
-        try:
-            connection.request(method, prefix + route, "{}", {"Content-Type": "application/json"})
-            response = connection.getresponse()
-            assert response.status == 405, (method, prefix + route, response.status)
-            assert "application/json" not in response.getheader("Content-Type", "")
-        finally:
-            connection.close()
+        # Tornado checks XSRF before dispatching to its static handler.
+        for auth, expected_status in (({}, 403), (xsrf, 405)):
+            connection = HTTPConnection(address, timeout=5)
+            try:
+                connection.request(method, prefix + route, "{}",
+                                   {"Content-Type": "application/json", **auth})
+                response = connection.getresponse()
+                assert response.status == expected_status, (method, route, response.status)
+                assert response.getheader("Content-Type", "").startswith("text/html")
+            finally:
+                connection.close()

@@ -66,3 +66,11 @@ Image scanning checks for the generated credential bytes in six image roles,
 including the standalone build and Nginx. This does not detect arbitrary
 unrelated secrets. Browser coverage uses Linux Chromium with fictional data.
 No cross-browser, production load or cloud deployment claims are made.
+
+The isolated three-service rerun verified Nginx syntax, dashboard stop/start,
+changed-IP recovery without proxy restart, Chromium HTTP 101 and CSV transfer.
+The first write isolation assertion expected 405 without a token and observed
+403. Direct Streamlit probes confirmed XSRF rejection precedes dispatch.
+The revised probe requires 403 without a token and 405 with a valid token
+for POST and PUT. GET requests to the internal API paths returned the same
+HTML as the Streamlit root. No security setting was changed.
