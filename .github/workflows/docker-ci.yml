@@ -166,7 +166,9 @@ jobs:
         run: |
           docker compose exec -T nginx nginx -t
           python -m pip install playwright==1.55.0
-          python -m playwright install --with-deps chromium
+          CHROMIUM_PATH=$(command -v google-chrome || command -v chromium)
+          export CHROMIUM_PATH
+          "$CHROMIUM_PATH" --version
           bash tests/nginx_recovery.sh
           python tests/nginx_browser_probe.py "$(docker compose port nginx 8080)"
 

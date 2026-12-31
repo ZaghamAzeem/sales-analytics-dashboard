@@ -74,3 +74,8 @@ The first write isolation assertion expected 405 without a token and observed
 The revised probe requires 403 without a token and 405 with a valid token
 for POST and PUT. GET requests to the internal API paths returned the same
 HTML as the Streamlit root. No security setting was changed.
+
+Hosted [run 52978843217](https://github.com/ZaghamAzeem/sales-analytics-dashboard/actions/runs/52978843217)
+passed Nginx syntax but Playwright 1.55 could not install dependencies on
+Ubuntu 26.04. CI now requires the runner's installed Chrome or Chromium
+and records its version. Missing browser support fails the job.
