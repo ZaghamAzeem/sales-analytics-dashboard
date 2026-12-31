@@ -79,3 +79,28 @@ Hosted [run 52978843217](https://github.com/ZaghamAzeem/sales-analytics-dashboar
 passed Nginx syntax but Playwright 1.55 could not install dependencies on
 Ubuntu 26.04. CI now requires the runner's installed Chrome or Chromium
 and records its version. Missing browser support fails the job.
+
+### Hosted verification result
+
+[Docker CI run 52979257691](https://github.com/ZaghamAzeem/sales-analytics-dashboard/actions/runs/52979257691)
+passed the required `test` job at `0a7d126` on 2026-12-31. This closes the
+local full-stack storage gap. The Python suite passed 150 tests with 60
+warnings in 5.68 seconds. The runner used Google Chrome 159.0.8154.112.
+
+| Scope | Observed passing evidence |
+|---|---|
+| Startup | Dashboard, API and maintenance builds, pinned Nginx and PostgreSQL images, Nginx syntax, proxy health and dashboard HTTP |
+| Browser | WebSocket 101, sample interaction, 10,000,001-byte rejection, 10,000,000-byte upload, CSV download with fictional product |
+| Limits | HTTP 413 above the proxy ceiling and Python validation at 10 MiB and one byte over |
+| Availability | Streamlit stop/start, changed IP while the previous IP was occupied, unchanged Nginx process, API online/offline/recovered and database outage recovery |
+| Application | Revenue targets above, below and equal to actual sales, visible local fallback, shared settings save/load and live history |
+| Database | Explicit migrations, role constraints, transaction rollback, connection pool recovery, dump restored into an empty database with snapshot and privilege checks |
+| Persistence | Full container replacement preserved the volume identity, profile, timestamp and history |
+| Isolation | Only Nginx published on loopback, exact network memberships and internal networks verified before and after recreation |
+| Routing | Direct and /api-prefixed reads returned Streamlit HTML. Writes returned 403 without XSRF and 405 with valid XSRF. No direct FastAPI responses were exposed. |
+| Credentials | Generated credential scans passed for Git and workspace files, API, dashboard, PostgreSQL, maintenance, Nginx and standalone image archives |
+
+The disposable project teardown and credential cleanup passed. Settings and
+target checks used live API calls and Streamlit AppTest. Browser checks
+covered dashboard interaction and file transfer. The restore used an isolated
+test cluster with existing roles. Production recovery time remains unmeasured.
