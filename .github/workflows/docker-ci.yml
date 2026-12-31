@@ -18,7 +18,7 @@ jobs:
       IMAGE: sales-dashboard:ci
       CONTAINER: sales-dashboard-ci-${{ github.run_id }}-${{ github.run_attempt }}
       COMPOSE_PROJECT_NAME: dashboard-ci-${{ github.run_id }}-${{ github.run_attempt }}
-      DASHBOARD_PORT: "0"  # Docker assigns a free loopback port.
+      NGINX_PORT: "0"  # Docker assigns a free loopback port.
 
     steps:
       - name: Check out source
@@ -68,6 +68,7 @@ jobs:
       - name: Wait for Docker health and check Streamlit over HTTP
         run: |
           address=$(docker port "$CONTAINER" 8501/tcp)
+          echo "QA_STANDALONE_IMAGE=$(docker inspect -f '{{.Image}}' "$CONTAINER")" >> "$GITHUB_ENV"
           deadline=$((SECONDS + 90))
           while (( SECONDS < deadline )); do
             state=$(docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' "$CONTAINER")
@@ -132,14 +133,14 @@ jobs:
           docker build --check -f Dockerfile.maintenance .
           docker compose build api dashboard migrate
 
-      - name: Start the original two services and verify dashboard health
+      - name: Start Nginx, dashboard and API and verify proxied health
         id: stack
         run: |
-          docker compose up -d --no-build --wait --wait-timeout 120 api dashboard
+          docker compose up -d --no-build --wait --wait-timeout 120 api dashboard nginx
           docker compose ps
           container=$(docker compose ps -q dashboard)
           [[ "$(docker inspect -f '{{.State.Health.Status}}' "$container")" == healthy ]]
-          address=$(docker compose port dashboard 8501)
+          address=$(docker compose port nginx 8080)
           echo "Dashboard address: $address"
           [[ "$address" =~ ^127\.0\.0\.1:[1-9][0-9]*$ ]]
           body="$RUNNER_TEMP/compose-health"
@@ -161,6 +162,14 @@ jobs:
           [[ -z "$ports" ]]
           docker compose exec -T dashboard python - online < tests/compose_probe.py
 
+      - name: Check Nginx syntax, outage recovery, DNS refresh, browser WebSocket and CSV limits
+        run: |
+          docker compose exec -T nginx nginx -t
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+          bash tests/nginx_recovery.sh
+          python tests/nginx_browser_probe.py "$(docker compose port nginx 8080)"
+
       - name: Check visible fallback during API outage
         run: |
           api=$(docker compose ps -q api)
@@ -174,12 +183,13 @@ jobs:
           docker compose up -d --no-build --wait --wait-timeout 120 api dashboard
           docker compose exec -T dashboard python - recovered < tests/compose_probe.py
 
-      - name: Start PostgreSQL and check schema, role and secret isolation
+      - name: Verify PostgreSQL migrations, backup restore, network boundaries and image credentials
         run: |
           docker compose up -d --no-build --wait --wait-timeout 120 db
           docker compose run --rm -T migrate
           export QA_MIGRATION_CONTAINER="${COMPOSE_PROJECT_NAME}-migration-check"
           docker compose run --name "$QA_MIGRATION_CONTAINER" -T migrate
+          python tests/nginx_probe.py
           bash tests/database_probe.sh
           docker compose exec -T api python - < tests/permissions_probe.py
           bash tests/migration_probe.sh
@@ -200,13 +210,15 @@ jobs:
           docker compose exec -T dashboard python - online < tests/settings_ui_probe.py
 
       - name: Recreate all containers and verify the original database volume
-        run: bash tests/recreate_stack.sh
+        run: |
+          bash tests/recreate_stack.sh
+          python tests/nginx_probe.py
 
       - name: Summarize service logs on failure
         if: failure() && steps.isolation.outcome == 'success'
         shell: bash
         run: |
-          for service in db api dashboard; do
+          for service in db api dashboard nginx; do
             echo "$service"
             docker compose logs --no-color --tail=100 "$service" 2>&1 | awk -f tests/sanitize_logs.awk || echo "Logs unavailable"
           done

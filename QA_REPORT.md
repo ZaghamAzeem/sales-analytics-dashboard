@@ -48,3 +48,21 @@ Run Docker CI on the standard runner before merging. The workflow now guards aga
 ## CI follow-up
 
 The updated host suite passed 131 tests, including six cleanup and log-safety cases. The expanded role and schema checks passed on a separate temporary PostgreSQL 17.12 cluster. Local Docker cleanup passed with both a newly created disposable volume and an absent volume. Actionlint passed. See [Docker test evidence](DOCKER_TEST_REPORT.md#lecture-7-docker-ci-revision) for the scope and outstanding hosted checks.
+
+## Lecture 9 — reverse proxy verification
+
+Branch `feature/nginx-reverse-proxy`, base `1314763`. The Python 3.12 host
+suite (`python -m pytest -q`) exited 0 with 150 passes and 60 warnings,
+including dependency deprecations. `python -m pip check` and
+`docker compose config --quiet` exited 0. See the
+[local Docker evidence](DOCKER_TEST_REPORT.md#lecture-9-local-verification)
+for the browser, traffic, recovery and upload boundary results.
+
+The initial full-stack attempt exhausted local rootless Docker VFS storage.
+The required Docker CI job uses a fresh project and disposable credentials
+to check all services, migration, restore, settings history and persistence.
+It tests API path isolation before and after complete container replacement.
+Image scanning checks for the generated credential bytes in six image roles,
+including the standalone build and Nginx. This does not detect arbitrary
+unrelated secrets. Browser coverage uses Linux Chromium with fictional data.
+No cross-browser, production load or cloud deployment claims are made.

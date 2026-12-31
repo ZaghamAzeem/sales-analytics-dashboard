@@ -23,16 +23,16 @@ docker compose up --build --wait
 docker compose ps
 ```
 
-The dashboard runs in the background. Open http://127.0.0.1:8501 once
+The dashboard runs in the background. Open http://127.0.0.1:8080 once
 Compose reports it healthy. If that port is busy, choose a free port
-before starting. In Bash or Zsh, run `export DASHBOARD_PORT=8502`
-and repeat the commands above. Open http://127.0.0.1:8502 instead.
-Use `unset DASHBOARD_PORT` after shutdown to restore the default.
+before starting. In Bash or Zsh, run `export NGINX_PORT=9090`
+and repeat the commands above. Open http://127.0.0.1:9090 instead.
+Use `unset NGINX_PORT` after shutdown to restore the default.
 
 - `services` lists the containers Compose manages. Use `docker compose logs api dashboard`
   for the application services. The dashboard waits for the API image health check
   (`GET /health`) via `condition: service_healthy`. Docker resolves `api`
-  on the default project network. Port 8000 has no host mapping.
+  on the internal application network. Port 8000 has no host mapping.
 - Compose sets `SALES_API_URL=http://api:8000` inside Streamlit.
   After startup, stop the API with `docker compose stop api` and change
   a target to see the local calculation warning. Run `docker compose start api`
@@ -40,13 +40,37 @@ Use `unset DASHBOARD_PORT` after shutdown to restore the default.
 - `build: .` uses the directory containing `compose.yaml` as the build
   context and its existing Dockerfile. The image supplies the Streamlit
   command, non-root user (UID 10001) and health check used by `--wait`.
-- `ports` maps `127.0.0.1:${DASHBOARD_PORT:-8501}:8501` in host IP,
-  host port, container port order. The host port defaults to 8501 when
+- `ports` maps `127.0.0.1:${NGINX_PORT:-8080}:8080` in host IP,
+  host port, container port order. The host port defaults to 8080 when
   the variable is unset or empty. Streamlit always listens on 8501 inside.
 
 Use `docker compose restart dashboard` to restart the app. Restarting
 clears in-memory sessions. Streamlit needs no upload volume or database credentials.
 Run `docker compose down` to remove all containers and project networks while retaining the database volume.
+
+### Reverse proxy checks
+
+Use Docker Engine 28 or newer for loopback isolation. Keep this HTTP-only
+training stack on a trusted host. The former DASHBOARD_PORT setting has
+been replaced by NGINX_PORT. Standalone Streamlit still uses port 8501.
+
+- Run `docker compose exec nginx nginx -t` to validate the mounted configuration.
+  UID 101 needs read access to nginx/nginx.conf. The file contains no secrets.
+- Check `curl -fsS http://127.0.0.1:8080/nginx-health` for Nginx and
+  `curl -fsS http://127.0.0.1:8080/_stcore/health` for Streamlit. Both should
+  return `ok`. Substitute your selected port. Compose health requires both.
+- For persistent 502 responses check `docker compose ps` and the frontend
+  network. Refresh after dashboard replacement and upload the CSV again.
+  For 413 responses check the 11 MiB HTTP limit. Streamlit 1.50 in Linux Chromium accepts
+  10,000,000 bytes. Python validation allows up to 10 MiB (10,485,760 bytes).
+- `docker compose logs --tail=50 nginx` shows status, upstream status,
+  response size and timing. Raw HTTP error messages can expose request
+  details and are suppressed. Startup and process diagnostics go to stderr.
+  Local logs rotate across three 5 MiB files.
+- When upgrading Nginx, verify the official stable Alpine tag and manifest
+  digest together. Recheck UID, configuration, browser uploads, WebSockets
+  and replacement recovery before accepting an update.
+
 The local images remain available for reuse.
 
 The numbered steps below cover running the same app with plain Docker.
@@ -206,8 +230,8 @@ The job checks that the main process runs as UID 10001 and that installed
 packages are compatible. It removes the standalone container named for the run and attempt
 even after failures. No registry login or cloud credentials are needed.
 The required `test` job uses only `contents: read`. It validates Compose,
-builds both application images and starts the dashboard and API in a project named for the workflow run
-and attempt. Docker assigns an available loopback port with `DASHBOARD_PORT=0`.
+builds both application images and starts Nginx, dashboard and API in a project named for the workflow run
+and attempt. Docker assigns an available loopback port with `NGINX_PORT=0`.
 CI waits up to 120 seconds for health, checks Streamlit over HTTP, verifies
 both PID 1 effective UIDs and dependencies, and rejects any API host binding.
 
@@ -225,9 +249,9 @@ dedicated project. The exit trap removes its containers and network.
 (
   set -e
   python3 scripts/setup_secrets.py
-  export COMPOSE_PROJECT_NAME="dashboard-check-$$" DASHBOARD_PORT=0
+  export COMPOSE_PROJECT_NAME="dashboard-check-$$" NGINX_PORT=0
   trap 'docker compose down --timeout 15 --remove-orphans' EXIT
-  docker compose up -d --build --wait --wait-timeout 120 api dashboard
+  docker compose up -d --build --wait --wait-timeout 120 api dashboard nginx
   docker compose exec -T dashboard python - online < tests/compose_probe.py
   docker compose stop api
   docker compose exec -T dashboard python - offline < tests/compose_probe.py

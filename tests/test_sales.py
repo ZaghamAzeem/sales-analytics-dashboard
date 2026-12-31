@@ -10,6 +10,15 @@ HEADER = b"Date,Product,Quantity,Unit Price\n"
 
 
 class ValidationTests(unittest.TestCase):
+    def test_exact_csv_byte_limit(self):
+        header = b"Date,Product,Quantity,Unit Price,Extra\n"
+        row = b"2026-01-01,Tea,2,3.00,"
+        prefix = header + (row + b"x" * 100000 + b"\n") * 104 + row
+        content = prefix.ljust(10 * 1024 * 1024, b"x")
+        self.assertEqual(len(validate_sales(content)), 105)
+        with self.assertRaisesRegex(ValueError, "exceeds 10 MiB"):
+            validate_sales(content + b"x")
+
     def test_fixtures(self):
         for fixture, message in [
             ("missing_columns", "Missing required columns: Unit Price"),
