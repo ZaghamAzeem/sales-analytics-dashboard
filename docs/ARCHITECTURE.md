@@ -38,3 +38,13 @@ local fallback for that rerun. Uploads and filtering stay in Streamlit.
 Target Python 3.12 with tested dependency versions in requirements.txt. The planned launch command from the project root is `python -m streamlit run app.py`. Use relative paths, disable usage telemetry and avoid logging raw sales records. A session reset or server restart requires re-upload.
 
 For future Docker deployment, run as a non-root user, bind to 0.0.0.0 inside the container and configure the port externally (default 8501). Probe /_stcore/health. An AWS ECS Fargate service behind an HTTPS Application Load Balancer is one option. Protect access before exposing sales data, support WebSockets and use session affinity for multiple replicas. Measure peak memory with concurrent uploads before selecting task size. The upload cap limits input bytes, not total memory use.
+
+## PostgreSQL foundation
+
+See [PostgreSQL setup](POSTGRESQL_GUIDE.md). FastAPI uses Psycopg 3 in synchronous handlers for GET and PUT `/settings` and GET `/ready/db`. Database connections are opened on demand. Streamlit button callbacks call `dashboard/settings_client.py` over HTTP using `SALES_API_URL`. Only FastAPI accesses PostgreSQL. A conditional PUT with `If-None-Match: *` uses ON CONFLICT DO NOTHING and returns 412 if a profile exists. A second explicit click with the same draft authorizes an unconditional replacement. Concurrent confirmed updates follow last-write-wins semantics. The client checks the returned fields and timestamp before reporting success. Load validates the full response before updating the three widget keys. Neither operation serializes session state or sales records.
+
+## CI service boundaries
+
+Docker CI keeps one required job, `test`. It exercises standalone Streamlit, then Streamlit and FastAPI without PostgreSQL, then the complete stack. The database is reachable from FastAPI as `db:5432` on the internal network. Only Streamlit publishes a loopback port. A database outage must leave the revenue endpoint usable while settings operations report failure.
+
+The test project is `dashboard-ci-<run ID>-<attempt>`. Its named volume survives the intermediate Compose teardown. CI compares the profile and timestamp after container replacement, then verifies ownership before final volume deletion. See the [database test sequence](POSTGRESQL_GUIDE.md#docker-ci).

@@ -297,3 +297,33 @@ containers, networks or volumes remained.
 This replay covered Compose commands and fresh AppTest sessions. GitHub runner
 conditions, the standalone Docker job steps and browser rendering were not
 executed in this replay. Only docker-ci.yml changed under workflows.
+
+## Lecture 7 PostgreSQL foundation
+
+On feature/postgresql-fundamentals, Docker Hub's 17.12-bookworm and 17-bookworm index digests matched the Compose pin. Docker confirmed the digest and the server reported 17.12. The isolated lecture7check database was healthy with no published port. The initial private bootstrap directory blocked access, so setup now sets the public scripts' modes. The SQL probe passed over TCP as dashboard_app, including blocked DELETE and CREATE, singleton enforcement, value constraints and exact cents. A fictional Training Shop profile survived removal and recreation of db with its volume. The disposable volume was then removed.
+
+Docker build checks passed. The default pip build failed TLS validation. Both application builds succeeded using BuildKit cache and the pip_ca build secret with the host CA bundle. In a separate run without db, the API and dashboard were healthy as UID 10001. The API could read its application secret only and could not write it. Streamlit had no secrets directory. Checked runtime file inventories, pip consistency, dashboard startup logs, loopback binding and the online Compose probe. The host suite passed 98 tests with 60 warnings after earlier three-second AppTest startup timeouts during Docker work. Host pip check passed.
+
+The rootless VFS runner had limited disk space, so database and application checks ran separately. The combined three-service probe is wired into Docker CI and has not run end to end here. No browser release review, image publication or deployment was performed.
+
+## Lecture 7 Psycopg integration
+
+All 23 new API tests failed before implementation. After implementation 56 focused API tests and the full 121-test suite passed (60 warnings in the full suite). The release shell checks, Compose validation, API Dockerfile check, cached API build with the host CA BuildKit secret and host/container pip checks passed.
+
+A temporary PostgreSQL 17.12 cluster used the project SQL and restricted application login over loopback via PGHOSTADDR. The HTTP settings probe passed online, during a database shutdown and after restart. It verified exact cents, an absent profile, update and persistence, and continuous health and revenue service.
+
+Docker VFS exhausted disk during simultaneous application container creation. The rebuilt API container passed the database-offline probe with its mounted secret. The host Streamlit AppTest harness mapped the API hostname to a temporary loopback port and passed online, offline and recovery checks. The test stack was removed. The full three-service Docker DNS path remains for CI.
+
+## Streamlit settings integration
+
+The new tests initially failed on the missing buttons and conditional PUT. The 27 focused settings tests subsequently passed. Streamlit AppTest against FastAPI and the local PostgreSQL 17.12 test cluster passed with the database offline and online, including confirmed replacement, loading into a fresh session and keeping sample totals during an outage. The full suite passed 125 tests with 60 warnings using a writable, warmed Matplotlib cache after two initial-screen timeouts with the default read-only cache location. No timeout was changed.
+
+Host pip check, Compose validation, docker build --check and the cached sales-dashboard:2.1.0 image build passed. The VFS workspace had only 813 MiB available after the build. The rebuilt dashboard container and simultaneous three-service stack were not run locally. Docker CI now runs the UI probes in the isolated stack.
+
+## Lecture 7 Docker CI revision
+
+The workflow preserves the required `test` job and completes the original two-service outage and recovery cycle before adding PostgreSQL. Local verification passed actionlint 1.7.7, Compose configuration validation, shell syntax checks, the release regression script and pip check. The Python suite passed 131 tests with 60 warnings in 8.47 seconds using a warmed Matplotlib cache. The expanded SQL probe ran as dashboard_app on a fresh local PostgreSQL 17.12 cluster and rolled back to an empty table.
+
+A disposable Docker volume with both Compose ownership labels was removed successfully. Repeated cleanup passed with the volume absent. Mocked Docker cases verified refusal for incorrect project and label values. A synthetic log test verified only fixed counters were emitted. No pre-existing volume was removed.
+
+These checks supplement the earlier three-service runtime exercise with repackaged images. The revised workflow has not run on GitHub-hosted runners. The unmodified three-image configuration and interruption handling there remain unverified.

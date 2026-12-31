@@ -3,7 +3,7 @@ FROM scratch AS source
 COPY app.py /
 COPY .streamlit/config.toml /.streamlit/
 COPY data/sales.csv /data/
-COPY dashboard/__init__.py dashboard/target_client.py /dashboard/
+COPY dashboard/__init__.py dashboard/target_client.py dashboard/settings_client.py /dashboard/
 COPY dashboard/processing/__init__.py dashboard/processing/sales.py /dashboard/processing/
 COPY dashboard/validation/__init__.py dashboard/validation/sales.py /dashboard/validation/
 COPY dashboard/ui/__init__.py dashboard/ui/charts.py dashboard/ui/overview.py \

@@ -40,3 +40,7 @@ Dates below refer to January 2026. Each row starts from reset filters.
 ## Operational checks
 
 Install documented dependencies in a clean Python 3.12 environment. Start from the project root without Codex, AWS credentials or external network access after installation. Verify the health endpoint and complete the upload-to-download workflow. Open a second independent browser session and confirm it starts empty. Restart the server and confirm no previous sales data is restored. Check that the application wrote no sales records to disk or logs.
+
+## Shared settings
+
+Save a fictional profile, open a new session and verify defaults until Load saved settings is clicked. Verify the company, currency and target restore without restoring any sales rows. Check replacement requires confirmation and invalid inputs leave the profile unchanged. Stop the database and verify both actions report failure while the report remains usable. In standalone mode verify both buttons are disabled.

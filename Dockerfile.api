@@ -9,7 +9,7 @@ RUN --mount=type=bind,source=requirements-api.txt,target=/tmp/requirements-api.t
     --mount=type=secret,id=pip_ca,target=/etc/ssl/certs/ca-certificates.crt \
     python -m pip install -r /tmp/requirements-api.txt
 
-COPY --chmod=u=rwX,go=rX api/__init__.py api/main.py ./api/
+COPY --chmod=u=rwX,go=rX api/__init__.py api/main.py api/settings.py ./api/
 COPY --chmod=u=rwX,go=rX dashboard/__init__.py ./dashboard/
 COPY --chmod=u=rwX,go=rX dashboard/processing/__init__.py dashboard/processing/sales.py ./dashboard/processing/
 

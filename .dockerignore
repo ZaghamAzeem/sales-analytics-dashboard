@@ -17,3 +17,5 @@
 !data/sales.csv
 !requirements.txt
 !dashboard/target_client.py
+!dashboard/settings_client.py
+secrets/

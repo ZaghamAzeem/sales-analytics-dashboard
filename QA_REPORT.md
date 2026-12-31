@@ -1,0 +1,50 @@
+# Sales Analytics Dashboard · Lecture 7 integration QA
+
+2026-12-31 UTC (runner clock), feature/postgresql-fundamentals, df46706 plus the uncommitted Lecture 7 changes. Linux amd64, Docker 29.9.2 with rootless VFS, Python 3.12.14, PostgreSQL 17.12. Scope covers the three-service training stack with fictional data. Runtime behavior passed under a local storage override. Standard image packaging remains to be checked in GitHub Actions.
+
+## Passed tests
+
+The initial Docker container and volume inventories were empty. The isolated project dashboard-ci-1798689218-31376 had fresh random secrets and a new postgres_data volume. The following checks exited 0.
+
+| Check | Observed evidence |
+|---|---|
+| Host regressions | With a warm writable Matplotlib cache, `python -m pytest -q` passed 125 tests in 7.96 seconds with 60 deprecation warnings. `python -m pip check` found no dependency conflicts. |
+| Initialization, health and schema | `docker compose up -d --no-build --wait` and `bash tests/database_probe.sh` verified healthy services, empty profile, singleton, blank name, invalid currency, optional and positive target, exact maximum cents and transaction rollback. |
+| Least privilege | TCP authentication succeeded. The API session reported sales_dashboard and dashboard_app, without superuser, database creation, role creation, replication or row-security bypass. DELETE and CREATE TABLE were denied. |
+| Save, load and update | `tests/settings_probe.py online` verified initial 404, create, read-back, timestamp update, optional target clearing and invalid target rejection. An apostrophe in the name round-tripped. A separate parameterized update stored SQL-like text literally and rolled back successfully. |
+| Outage and recovery | Stopped only db. The offline API and UI probes returned expected failures for settings, no false success, and working revenue calculations. Restarted db without restarting FastAPI. The recovered probe read the previous profile. |
+| Streamlit | `tests/settings_ui_probe.py online` confirmed replacement and loaded Fictional Retail, EUR and 150000.75 in a fresh session with no sales rows. |
+| Full recreation | `bash tests/recreate_stack.sh` captured the entire HTTP profile, verified the mounted volume, ran Compose down without volume deletion, checked all old container IDs were absent, then recreated all services. Volume name, creation time, project label, all settings and exact updated_at matched. All services returned healthy. |
+| Networking and calculations | API and db had no host mappings before or after recreation. Dashboard used 127.0.0.1 ports 32772 then 32773. `tests/compose_probe.py` passed online and recovered including target calculations. |
+| Standalone | With SALES_API_URL unset, Streamlit AppTest verified disabled persistence controls, PKR 119,600.00 and 119.60% against 100000. |
+| CI checks | Workflow YAML parsed, recreation shell syntax passed and `git diff --check` passed. |
+
+After verification, Compose down stopped the stack. Only the new test volume was explicitly removed after checking its project label. Final volume inventory was empty. Temporary runtime files and QA containers were removed.
+
+## Failed tests
+
+No final application assertions failed. The initial local repackaging assigned the dashboard home to root and caused a Streamlit permission error. A temporary home owned by UID 10001 resolved it. Local directory exports stalled and were replaced with successful Docker build tar exports.
+
+## Untested functionality
+
+GitHub Actions was not run. The standard three unmodified images were not run together locally. Browser interaction was covered by Streamlit AppTest only. No external service was deployed.
+
+## Security concerns
+
+`python tests/check_compose_secrets.py` checked the generated secret values against Git-listed and nonignored working files and the three local test image archives. An additional scan checked 32,889 mounted runtime files. No matches were found. Git ignores the secret files. The API had only the application secret and the dashboard had none. This is a targeted check for the generated values, not an audit of unrelated credentials or historical commits.
+
+## Performance concerns
+
+VFS had 813 MiB free at entry. To avoid exhausting storage, the local project used repackaged root filesystems with each /usr tree mounted read-only. Application files came from the repository Dockerfile build exports. The PostgreSQL index, amd64 manifest, config and layers were checked against the pinned digest chain before unpacking. The standard Compose network, bootstrap files, database volume and service commands were retained. No load test was requested.
+
+## Remaining limitations
+
+The local workaround changes layer layout and filesystem ownership. Production image provenance and final packaged permissions remain outside this run. The single profile is shared and intended for fictional training data.
+
+## Recommended improvements
+
+Run Docker CI on the standard runner before merging. The workflow now guards against pre-existing test resources, scans the regular image archives and repeats the full container recreation check with the original named volume.
+
+## CI follow-up
+
+The updated host suite passed 131 tests, including six cleanup and log-safety cases. The expanded role and schema checks passed on a separate temporary PostgreSQL 17.12 cluster. Local Docker cleanup passed with both a newly created disposable volume and an absent volume. Actionlint passed. See [Docker test evidence](DOCKER_TEST_REPORT.md#lecture-7-docker-ci-revision) for the scope and outstanding hosted checks.
