@@ -3,6 +3,13 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.api
+    networks: [default, database]
+    environment:
+      PGHOST: db
+      PGDATABASE: sales_dashboard
+      PGUSER: dashboard_app
+      DB_PASSWORD_FILE: /run/secrets/db_app_password
+    secrets: [db_app_password]
 
   dashboard:
     build: .
@@ -13,3 +20,34 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
+
+  db:
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    networks: [database]
+    environment:
+      POSTGRES_DB: sales_dashboard
+      POSTGRES_USER: dashboard_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+    secrets: [db_admin_password, db_app_password]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dashboard_app", "-d", "sales_dashboard"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  postgres_data:
+
+secrets:
+  db_admin_password:
+    file: ./secrets/db_admin_password
+  db_app_password:
+    file: ./secrets/db_app_password

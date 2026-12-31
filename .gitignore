@@ -233,3 +233,6 @@ __marimo__/
 .env.*
 !.env.example
 .DS_Store
+
+# Local Compose credentials
+/secrets/

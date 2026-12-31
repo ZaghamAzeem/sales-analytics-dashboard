@@ -12,7 +12,7 @@ cloud account, paid API or Codex session.
 - Review four KPI cards, a product revenue bar chart and a daily revenue line chart.
 - Filter the report by product and date, inspect individual sales and export the selection.
 - Compare filtered revenue with an optional target and see the shortfall or excess.
-- Customize the company name and currency display for the current session.
+- Customize the company name and currency display. Optionally save one shared profile through FastAPI.
 
 ## Technology stack
 
@@ -33,10 +33,24 @@ target for this session. Enter a positive amount such as `150,000.00` and press
 Enter. Clear it to hide the comparison. Invalid targets leave sales reports usable.
 Filters update actual revenue, achievement, remaining and excess amounts against
 the same target. The bar fills at 100% while the percentage can exceed 100%.
-Resetting filters keeps settings. A new session restores defaults.
+Resetting filters keeps settings. A new session starts with defaults.
+
+In Compose, **Save settings** stores just the company name, display currency
+and optional target. PostgreSQL records the save time. If the shared profile
+exists, click **Save settings** again to confirm replacement. **Load saved settings**
+restores those fields without changing uploads or filters. If your entries differ
+from the defaults and saved profile, click Load again to confirm replacement.
+Editing a field cancels a pending confirmation. Nothing saves or loads automatically.
+
+A success message includes the saved timestamp. If a save cannot be confirmed,
+check the saved profile with Load before retrying. Outages leave the current
+entries usable. Without `SALES_API_URL`, both buttons are disabled and settings
+stay in the session.
+
+
 Changing labels does not convert prices. **Download CSV** exports matching rows
 in source order with calculated revenue. Extra columns are omitted and formula-like
-text is prefixed with an apostrophe. Data is held in session memory only.
+text is prefixed with an apostrophe. Sales records stay in session memory only.
 
 The sample should show **PKR 119,600**, 18 units, four transactions and Monitor
 as the revenue leader. Each row's revenue is quantity multiplied by unit price.
@@ -92,7 +106,7 @@ The dashboard runs without a local environment file or credentials.
 
 | Setting | Where to configure it |
 | --- | --- |
-| Company name, display currency, revenue target and filters | Use the sidebar. Values belong to the current Streamlit session. Currency changes labels only. |
+| Company name, display currency, revenue target and filters | Use the sidebar. Settings stay local until explicitly saved. Filters always stay in the session. Currency changes labels only. |
 | Shared theme, 10 MB upload limit and telemetry preference | Edit [Streamlit configuration](.streamlit/config.toml). Rebuild the image for bundled changes. |
 | Runtime settings | The Dockerfile sets Matplotlib's headless backend and Python buffering and bytecode defaults. Use Docker environment variables for optional overrides such as Streamlit logging. The startup command fixes the internal address and port at `0.0.0.0:8501`. |
 | Sensitive credentials | None required. Keep any future tokens, passwords or private keys in a secret store and mount them only where needed. The optional build-only CA bundle uses a BuildKit secret. |
@@ -104,15 +118,18 @@ The dashboard does not load dotenv files automatically. See the
 
 ## Run locally with Docker Compose
 
-Compose starts FastAPI first and waits for its health check. Only Streamlit
+See the [PostgreSQL setup and migration guide](docs/POSTGRESQL_GUIDE.md). The settings table starts empty. Use the sidebar buttons to save or load it.
+
+Compose runs PostgreSQL and FastAPI. Streamlit waits for FastAPI health. Only Streamlit
 publishes a host port. The dashboard uses `SALES_API_URL=http://api:8000`
-on the project network. Only filtered revenue and the target leave Streamlit.
+on the project network. Calculations send only filtered revenue and the target. Saving sends only the three profile fields.
 If a request fails, the target panel warns that it calculated locally.
 Leave `SALES_API_URL` unset for standalone use.
 
 With Docker running and Compose v2 installed, run these commands from the repository root.
 
 ```sh
+python3 scripts/setup_secrets.py
 docker compose up --build --wait
 docker compose ps
 ```
@@ -202,9 +219,15 @@ and writes a Markdown report. It does not push or deploy.
 
 [Docker CI](.github/workflows/docker-ci.yml) runs the Python suite above and
 tests both Docker and Compose on pull requests targeting `main` and pushes to `main`.
-The required `test` job checks standalone Streamlit, then both Compose services.
-It verifies internal API calls, input rejection, visible fallback during an
-API outage and recovery after restart. Container logs are summarized before cleanup.
+The required `test` job uses only `contents: read`. It checks standalone
+Streamlit, then runs the original dashboard and API checks with PostgreSQL
+absent, including API outage and recovery. It then starts PostgreSQL 17
+and tests schema constraints, restricted permissions, API and dashboard
+settings, database outages, and persistence after replacing all containers.
+
+Every attempt uses fresh random credentials and a separate Compose project
+and volume. Failure diagnostics show counts only. Final cleanup checks the
+volume name and ownership before removing it. See the [CI guide](DOCKER_GUIDE.md#docker-ci).
 Buildx loads the image locally for testing and reuses layers through GitHub
 Actions cache. See the [Docker guide](DOCKER_GUIDE.md#build-cache-and-base-image-updates)
 for local pip caching and Python image updates.
@@ -326,8 +349,8 @@ then run `python -m uvicorn api.main:app --host 127.0.0.1 --port 8000`.
 For Docker, use the following commands from the repository root.
 
 ```sh
-docker build -f Dockerfile.api -t sales-api:lecture6 .
-docker run --rm -p 127.0.0.1:8000:8000 sales-api:lecture6
+docker build -f Dockerfile.api -t sales-api:lecture7 .
+docker run --rm -p 127.0.0.1:8000:8000 sales-api:lecture7
 ```
 
 In another terminal, check health and submit amounts in the same currency.
@@ -347,4 +370,8 @@ decimal strings for `achievement_percent`, `remaining` and `exceeded_by`, plus
 `detail` field. Bodies above 4096 bytes return 413, unsupported media types
 return 415 and invalid JSON or amounts return 422.
 
-With `requirements-dev.txt` installed, run `python -m pytest -q tests/test_api.py`.
+With `requirements-dev.txt` installed, run `python -m pytest -q tests/test_api.py tests/test_settings_api.py`.
+
+## Settings API
+
+The internal Compose API supports `GET /settings` and `PUT /settings` for a single shared profile. Readiness at `GET /ready/db` checks database access separately from `GET /health`. If PostgreSQL is unavailable, settings return 503 and revenue calculations remain available. See the [request format and transaction details](docs/POSTGRESQL_GUIDE.md#settings-api).

@@ -6,11 +6,14 @@ keep the image for next time.
 
 ## Docker Compose
 
+[PostgreSQL setup](docs/POSTGRESQL_GUIDE.md) covers credentials, the private database network and the persistent volume.
+
 Start Docker and open a terminal in the repository root. With a current
 Compose v2 plugin, run the following commands.
 
 ```sh
 docker compose version
+python3 scripts/setup_secrets.py
 docker compose config --quiet
 docker compose up --build --wait
 docker compose ps
@@ -23,7 +26,7 @@ and repeat the commands above. Open http://127.0.0.1:8502 instead.
 Use `unset DASHBOARD_PORT` after shutdown to restore the default.
 
 - `services` lists the containers Compose manages. Use `docker compose logs api dashboard`
-  for both services. The dashboard waits for the API image health check
+  for the application services. The dashboard waits for the API image health check
   (`GET /health`) via `condition: service_healthy`. Docker resolves `api`
   on the default project network. Port 8000 has no host mapping.
 - Compose sets `SALES_API_URL=http://api:8000` inside Streamlit.
@@ -38,8 +41,8 @@ Use `unset DASHBOARD_PORT` after shutdown to restore the default.
   the variable is unset or empty. Streamlit always listens on 8501 inside.
 
 Use `docker compose restart dashboard` to restart the app. Restarting
-clears in-memory sessions. No upload volume or credentials are needed.
-Run `docker compose down` to remove both containers and the project network.
+clears in-memory sessions. Streamlit needs no upload volume or database credentials.
+Run `docker compose down` to remove all containers and project networks while retaining the database volume.
 The local images remain available for reuse.
 
 The numbered steps below cover running the same app with plain Docker.
@@ -196,10 +199,10 @@ HTTP 200 and `ok` from `/_stcore/health`. A healthy server alone does not test
 dashboard calculations. The Python suite covers those separately.
 
 The job checks that the main process runs as UID 10001 and that installed
-packages are compatible. It attempts to remove only `sales-dashboard-ci`
+packages are compatible. It removes the standalone container named for the run and attempt
 even after failures. No registry login or cloud credentials are needed.
 The required `test` job uses only `contents: read`. It validates Compose,
-builds both images and starts them in a project named for the workflow run
+builds both application images and starts the dashboard and API in a project named for the workflow run
 and attempt. Docker assigns an available loopback port with `DASHBOARD_PORT=0`.
 CI waits up to 120 seconds for health, checks Streamlit over HTTP, verifies
 both PID 1 effective UIDs and dependencies, and rejects any API host binding.
@@ -211,27 +214,35 @@ sample and counts real remote and local calls. Each phase starts a fresh
 AppTest session. Stopping the API must produce a local calculation warning.
 After restart the remote result must return and the warning must disappear.
 
-To repeat the checks locally in a POSIX shell with Docker running, use a
+To repeat just the original two-service checks locally in a POSIX shell with Docker running, use a
 dedicated project. The exit trap removes its containers and network.
 
 ```sh
 (
   set -e
+  python3 scripts/setup_secrets.py
   export COMPOSE_PROJECT_NAME="dashboard-check-$$" DASHBOARD_PORT=0
   trap 'docker compose down --timeout 15 --remove-orphans' EXIT
-  docker compose up -d --build --wait --wait-timeout 120
+  docker compose up -d --build --wait --wait-timeout 120 api dashboard
   docker compose exec -T dashboard python - online < tests/compose_probe.py
   docker compose stop api
   docker compose exec -T dashboard python - offline < tests/compose_probe.py
-  docker compose up -d --no-build --wait --wait-timeout 120
+  docker compose up -d --no-build --wait --wait-timeout 120 api dashboard
   docker compose exec -T dashboard python - recovered < tests/compose_probe.py
 )
 ```
 
-Even on failure, CI summarizes the last 100 log lines per service using
-`tests/sanitize_logs.awk`. Only fixed labels and counts reach the job log.
-Inspect individual messages locally with fictional data if needed.
-A separate unconditional step tears down the isolated project.
+CI then starts `db` and runs the [database checks](docs/POSTGRESQL_GUIDE.md#docker-ci).
+On failure, `tests/sanitize_logs.awk` converts the last 100 lines from each service
+to fixed labels and counts, including PostgreSQL readiness and fatal errors.
+No raw service output is uploaded.
+
+Cleanup runs even after a failed probe. The Compose teardown retries once
+and leaves volumes intact. The cleanup script removes just the database
+volume matching the run ID, attempt, project label and logical volume label.
+A separate step removes the two generated credential files. A failed isolation
+check skips cleanup to protect existing resources. Hosted runner disposal
+covers hard termination before cleanup can run.
 
 ## Private GHCR releases
 

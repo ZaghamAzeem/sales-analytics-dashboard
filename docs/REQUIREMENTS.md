@@ -38,3 +38,7 @@ All metrics, charts and downloads use the same matching lines. Block incomplete 
 ## Operating constraints
 
 Use Python, Streamlit, Pandas and Matplotlib. Run locally without Codex, an AWS account, a database or external APIs. Keep sales data in session memory only. Support later Docker packaging and AWS hosting. Deployment and user accounts are separate work.
+
+## Optional settings persistence
+
+Allow explicit Save settings and Load saved settings through FastAPI for one shared training profile. Protect existing entries with confirmation. Limit persistence to company, display currency, optional positive decimal target and server timestamp. Keep standalone operation and session data available during failures.

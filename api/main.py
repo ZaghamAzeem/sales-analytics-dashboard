@@ -1,12 +1,13 @@
-"""Stateless HTTP interface to the dashboard's revenue calculation."""
+"""Revenue calculations and optional PostgreSQL settings."""
 
 import json
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from api.settings import SavedSettings, SettingsInput, load_settings, save_settings
 from dashboard.processing.sales import analyze_revenue_target
 
 app = FastAPI(title="Revenue Target API")
@@ -34,7 +35,11 @@ def unique_fields(pairs):
     return fields
 
 
-async def read_amounts(request: Request) -> RevenueRequest:
+class NumberToken(str):
+    """Keep exact numeric spelling distinct from a JSON string."""
+
+
+async def read_json(request: Request):
     media_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if media_type != "application/json":
         raise HTTPException(415, "Expected application/json")
@@ -46,14 +51,56 @@ async def read_amounts(request: Request) -> RevenueRequest:
 
     try:
         # Preserve the original numeric tokens before validation and Decimal conversion.
-        payload = json.loads(body.decode("utf-8"), parse_float=str, parse_int=str,
-                             object_pairs_hook=unique_fields)
-        return RevenueRequest.model_validate(payload)
+        return json.loads(body.decode("utf-8"), parse_float=NumberToken, parse_int=NumberToken,
+                          object_pairs_hook=unique_fields)
+    except (ValueError, RecursionError):
+        raise HTTPException(422, "Invalid JSON") from None
+
+
+async def read_amounts(request: Request) -> RevenueRequest:
+    try:
+        return RevenueRequest.model_validate(await read_json(request))
     except ValidationError:
         raise HTTPException(422, "Expected actual and target as non-negative amounts "
                                  "with up to 18 whole digits and two decimal places") from None
-    except (ValueError, RecursionError):
-        raise HTTPException(422, "Invalid JSON") from None
+
+
+async def read_settings(request: Request) -> SettingsInput:
+    payload = await read_json(request)
+    if isinstance(payload, dict) and isinstance(payload.get("company_name"), NumberToken):
+        raise HTTPException(422, "Company name must be a string")
+    try:
+        return SettingsInput.model_validate(payload)
+    except ValidationError:
+        raise HTTPException(422, "Invalid dashboard settings") from None
+
+
+@app.get("/ready/db")
+def database_readiness():
+    # A successful query also verifies access to the initialized table.
+    load_settings()
+    return {"status": "ready"}
+
+
+@app.get("/settings", response_model=SavedSettings)
+def get_settings():
+    profile = load_settings()
+    if profile is None:
+        raise HTTPException(404, "No settings saved")
+    return profile
+
+
+@app.put("/settings", response_model=SavedSettings, openapi_extra={
+    "requestBody": {"required": True, "content": {
+        "application/json": {"schema": SettingsInput.model_json_schema()}
+    }}
+})
+def put_settings(profile: SettingsInput = Depends(read_settings),
+                 if_none_match: Literal["*"] | None = Header(default=None)):
+    saved = save_settings(profile, create_only=if_none_match == "*")
+    if saved is None:
+        raise HTTPException(412, "Settings already exist")
+    return saved
 
 
 @app.get("/health")
