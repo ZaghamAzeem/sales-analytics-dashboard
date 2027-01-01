@@ -240,3 +240,15 @@ __marimo__/
 # Local database archives
 /backups/
 *.dump
+
+# Local TLS material
+*.pem
+*.crt
+*.cer
+*.der
+*.jks
+*.key
+*.csr
+*.p12
+*.pfx
+*.srl

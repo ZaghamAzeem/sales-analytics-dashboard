@@ -9,6 +9,8 @@ services:
     security_opt: ["no-new-privileges:true"]
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/common.inc:/etc/nginx/local/common.inc:ro
+      - ./nginx/dashboard.inc:/etc/nginx/local/dashboard.inc:ro
     networks: [frontend]
     ports:
       - "127.0.0.1:${NGINX_PORT:-8080}:8080"

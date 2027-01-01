@@ -74,3 +74,25 @@ are confined to memory-backed storage.
 Docker DNS refreshes the shared upstream every five seconds. During replacement
 requests may fail briefly. Existing sessions and uploads cannot survive a
 dashboard process restart. The proxy never requires database readiness.
+
+## Optional local TLS termination
+
+The [HTTPS override](HTTPS_GUIDE.md) changes only Nginx. Both modes share
+the proxy, resolver, header allowlist and upload policy in the two Nginx
+includes. The TLS listener accepts TLS 1.2 and 1.3 on container port 8443.
+Port 8080 returns 308 to one of two literal identities and the configured
+external TLS port. Only the numeric port is substituted at startup. Request
+variables remain under Nginx control. Container loopback port 8081 checks
+Nginx and the upstream independently of external trust and redirects.
+
+Browser HTTPS/WSS ends at Nginx. Nginx reads plaintext and forwards HTTP/WS
+on frontend. The dashboard calls HTTP on application. Database transport
+is unchanged. These networks restrict reachability but do not give end-to-end
+encryption. Even TLS on every hop would allow each terminating proxy to see
+plaintext. True end-to-end protection would require the intended recipient
+to decrypt the payload without intermediaries holding the decryption key.
+
+The issuer lives on the host outside the checkout. Only the server deployment
+tree is mounted read-only. A private parent restricts local traversal and
+the Nginx supplementary group permits server key reads. The browser test
+uses temporary user trust. No service receives the CA key or a new trust root.

@@ -48,3 +48,14 @@ Save a fictional profile, open a new session and verify defaults until Load save
 ## Lecture 8
 
 Verify fresh and repeated migrations, empty and populated Lecture 7 adoption, schema drift refusal and exact timestamp preservation. Force a failed history insert during creation and replacement. Neither operation may leave a partial change. Check bounded pooling, recovery, read-only history, restricted permissions and a separate database restore. History refresh must preserve drafts during an outage.
+
+## Lecture 10
+
+Run the HTTP regression suite first. In the same project enable HTTPS and
+verify both SANs with explicit CA trust, reject unrelated identities and
+untrusted chains, negotiate TLS 1.2 and 1.3 and require protocol alerts for
+older clients. Check redirect authority, port, encoded path and query.
+Exercise WSS and CSV transfer in an isolated browser. Verify replacement,
+failed activation recovery and explicit rollback before returning to HTTP.
+The dashboard, API and database container IDs must stay unchanged across
+mode switches. No CA key may enter a container or image.

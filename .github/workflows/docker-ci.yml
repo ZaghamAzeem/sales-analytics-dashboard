@@ -50,6 +50,9 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      - name: Check Git and Docker contexts for certificate and credential exposure
+        run: python tests/check_tls_boundaries.py
+
       - name: Check Dockerfile
         run: docker build --check .
 
@@ -215,6 +218,14 @@ jobs:
         run: |
           bash tests/recreate_stack.sh
           python tests/nginx_probe.py
+
+      - name: Verify local TLS, redirects, certificate rotation, trusted WSS and CSV transfers
+        run: |
+          if ! command -v certutil >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y libnss3-tools
+          fi
+          bash tests/https_stack.sh
 
       - name: Summarize service logs on failure
         if: failure() && steps.isolation.outcome == 'success'

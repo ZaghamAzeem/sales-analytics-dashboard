@@ -12,3 +12,10 @@ The original phases below follow the [requirements](REQUIREMENTS.md) and [archit
 | 6. Release checks | Run automated tests and a browser walkthrough. Document limitations, startup settings and recovery after restart. | All [acceptance checks](ACCEPTANCE_CRITERIA.md) pass on a clean local installation. |
 
 Use Python unittest for data and calculation tests, Streamlit AppTest for supported interactions and browser checks for file selection, chart readability and actual downloads. Record observed results and failures. Docker image creation and AWS deployment remain future milestones.
+
+## Lecture 10 delivery checks
+
+Use the [HTTPS guide](HTTPS_GUIDE.md) to issue a private training CA and
+enable the Nginx override. Run the existing Docker CI checks before
+`tests/https_stack.sh`. That stage exercises temporary trust, rotation
+and the return to plain HTTP in the same isolated Compose project.
