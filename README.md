@@ -1,6 +1,8 @@
 # Sales Analytics Dashboard 2.1.0
 
 [Version history](CHANGELOG.md)
+[Optional local HTTPS and certificate management](docs/HTTPS_GUIDE.md) · HTTP stays the default. Use the override for trusted HTTPS and WSS on loopback port 8443.
+
 
 This local Streamlit app turns a retail sales CSV into a report on revenue, units sold,
 transactions and the products generating the most revenue. It runs without a database,

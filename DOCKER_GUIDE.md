@@ -356,3 +356,9 @@ Keep `Dockerfile.api.dockerignore` synchronized with the explicit paths in
 `Dockerfile.api`. BuildKit mounts the dependency list and pip cache during
 installation. If the build needs the host's trusted CA bundle, use
 `docker build --secret id=pip_ca,src=/etc/ssl/certs/ca-certificates.crt -f Dockerfile.api -t sales-api:lecture6 .`.
+
+## Optional HTTPS
+
+See [Local HTTPS](docs/HTTPS_GUIDE.md) for setup, isolated browser trust,
+rotation, rollback and switching back to HTTP. Keep the same Compose project
+and database volume in both modes.

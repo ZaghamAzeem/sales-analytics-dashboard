@@ -1,0 +1,26 @@
+services:
+  nginx:
+    ports:
+      - "127.0.0.1:${NGINX_HTTPS_PORT:-8443}:8443"
+    group_add: ["${TLS_GID:?Set TLS_GID to the mapped server key group}"]
+    volumes:
+      - ./nginx/https.conf.template:/etc/nginx/https.conf.template:ro
+      - type: bind
+        source: ${LOCAL_PKI:?Set an absolute external LOCAL_PKI directory}/nginx
+        target: /etc/nginx/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      PUBLIC_PORT: "${NGINX_HTTPS_PORT:-8443}"
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        case "$$PUBLIC_PORT" in ''|0*|*[!0-9]*) exit 1;; esac
+        test "$$PUBLIC_PORT" -le 65535
+        envsubst '$$PUBLIC_PORT' < /etc/nginx/https.conf.template > /tmp/nginx.conf
+        nginx -t -c /tmp/nginx.conf
+        exec nginx -c /tmp/nginx.conf -g 'daemon off;'
+    healthcheck:
+      test: ["CMD-SHELL", "wget -Y off -qO- http://127.0.0.1:8081/nginx-health | grep -qx ok && wget -Y off -qO- http://127.0.0.1:8081/_stcore/health | grep -qx ok"]

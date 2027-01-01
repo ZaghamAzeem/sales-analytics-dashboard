@@ -104,3 +104,43 @@ The disposable project teardown and credential cleanup passed. Settings and
 target checks used live API calls and Streamlit AppTest. Browser checks
 covered dashboard interaction and file transfer. The restore used an isolated
 test cluster with existing roles. Production recovery time remains unmeasured.
+
+## Lecture 10 · HTTPS verification
+
+2027-01-01 UTC (local runner clock), feature/nginx-https-tls based on
+721d30b. Linux, Python 3.12, rootless Docker VFS. See
+[Docker test evidence](DOCKER_TEST_REPORT.md#lecture-10-local-verification).
+
+### Passed tests
+
+- Final local `python -m pytest -q` exited 0 with 151 passes in 17.88 s.
+  `python -m pip check`, `docker build --check .`, Compose validation and
+  Git whitespace checks passed.
+- Local integration exercised the CA chain, DNS and IP identities, rejection
+  of unknown issuers and wrong names, TLS 1.2 and 1.3, rejection of older
+  versions, 308 path/query handling and denial of invalid Host values.
+- Chromium 156 rejected untrusted HTTPS then completed trusted WSS and CSV
+  interaction with temporary NSS trust. Live renewal, failed activation
+  recovery, explicit rollback, HTTP restoration and migration to history passed.
+
+### Failures, warnings and limitations
+
+A cold Streamlit timeout cleared after the CI cache warm-up. BuildKit
+package trust and disk pressure were resolved for the individual builds.
+The 60 warnings concern Matplotlib's deprecated NumPy timedelta conversion.
+The host pip cache was unwritable, so pip skipped its cache. No dependency
+conflicts were found. No load or production recovery time was measured.
+
+### Security review and remaining verification
+
+Checked the Git file inventory for sensitive paths, key and certificate
+markers and common token formats, compared generated database passwords
+without printing them and reviewed all three deny-by-default build lists.
+No matches were found. Pattern checks cannot identify every possible
+credential. The CA directory stays outside the checkout and container mounts.
+No global browser trust change was made.
+
+Use the PR's required Docker CI test result for the full simultaneous stack,
+network isolation, image archive scans, PostgreSQL privileges, restore and
+recreation checks. Local disk capacity limited that combined run. The
+disposable test CA does not exercise interactive developer passphrase entry.

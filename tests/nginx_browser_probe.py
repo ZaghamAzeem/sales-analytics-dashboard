@@ -2,8 +2,11 @@
 import os
 import re
 import sys
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error, sync_playwright
 
 LIMIT = 10_000_000  # Streamlit 1.50 in Linux Chromium uses decimal MB.
 
@@ -16,8 +19,38 @@ def fictional_csv(size):
     return prefix.ljust(size - 1, b"x") + b"\n"
 
 
-with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+def launch(playwright, home, ca=None):
+    env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / ".local/share"),
+               XDG_CONFIG_HOME=str(home / ".config"), XDG_CACHE_HOME=str(home / ".cache"))
+    if ca:
+        # Chromium changed its Linux NSS default directory in version 146.
+        for relative in (".pki/nssdb", ".local/share/pki/nssdb"):
+            directory = home / relative
+            directory.mkdir(parents=True)
+            db = "sql:" + str(directory)
+            subprocess.run(["certutil", "-N", "-d", db, "--empty-password"], check=True)
+            subprocess.run(["certutil", "-A", "-d", db, "-t", "C,,", "-n", "Test CA",
+                            "-i", ca], check=True)
+    return playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"), env=env)
+
+
+secure = len(sys.argv) == 3
+origin = ("https://" if secure else "http://") + sys.argv[1]
+with TemporaryDirectory() as temporary, sync_playwright() as playwright:
+    home = Path(temporary)
+    if secure:
+        clean = home / "clean"
+        clean.mkdir()
+        untrusted = launch(playwright, clean)
+        try:
+            untrusted.new_page().goto(origin)
+        except Error as error:
+            assert "ERR_CERT_AUTHORITY_INVALID" in str(error), error
+        else:
+            raise AssertionError("Browser unexpectedly trusted the training CA")
+        finally:
+            untrusted.close()
+    browser = launch(playwright, home, sys.argv[2] if secure else None)
     page = browser.new_page()
     handshakes = []
     session = page.context.new_cdp_session(page)
@@ -26,11 +59,14 @@ with sync_playwright() as playwright:
     session.send("Network.enable")
     streams = []
     page.on("websocket", lambda ws: streams.append(ws) if "/_stcore/stream" in ws.url else None)
-    page.goto("http://" + sys.argv[1] + "/?probe=ProxyCanary")
+    page.goto(origin + "/?probe=ProxyCanary")
     page.get_by_text("Load sample data").click()
     page.get_by_text("Fictional sample", exact=False).first.wait_for()
     assert 101 in handshakes
     assert streams and not streams[-1].is_closed()
+    if secure:
+        assert page.evaluate("window.isSecureContext")
+        assert streams[-1].url.startswith("wss://" + sys.argv[1] + "/_stcore/stream")
     page.get_by_text("Clear sample").click()
     page.get_by_text("Load sample data").wait_for()
     uploader = page.locator('input[type="file"]')
@@ -43,4 +79,7 @@ with sync_playwright() as playwright:
     with page.expect_download() as download:
         page.get_by_text("Download CSV").first.click()
     assert b"ProxyCanary" in download.value.path().read_bytes()
+    if secure:
+        assert download.value.url.startswith(origin + "/")
+        assert not streams[-1].is_closed()
     browser.close()

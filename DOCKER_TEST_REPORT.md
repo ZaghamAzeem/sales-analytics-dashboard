@@ -372,3 +372,34 @@ build package cache and removing temporary PostgreSQL and maintenance images,
 local checks excluded the running database. Full database isolation, migration,
 history, persistence and whole-stack recreation require the updated CI run.
 GitHub Actions was not executed. Test containers and networks were removed.
+
+## Lecture 10 local verification
+
+Tested the uncommitted HTTPS changes based on 721d30b on Linux, rootless
+Docker with VFS and Compose v2.40.3. The host suite passed 151 tests with
+60 warnings after the CI font cache warm-up. An initial cold run timed out
+on the first Streamlit AppTest. Host and dashboard pip checks passed.
+
+Dockerfile check passed. Built the dashboard, API and maintenance images
+using the existing BuildKit pip_ca secret with the host CA bundle for
+package downloads and local cache reuse. The default build could not trust
+the environment's download proxy. No training CA was used for builds.
+After an initial disk exhaustion, the standard dashboard image built and
+ran as UID 10001 alongside Nginx UID 101. PostgreSQL initialization and
+the maintenance migration to history succeeded separately.
+
+Verified loopback HTTPS on 8443, both SANs, untrusted chain and wrong
+hostname rejection, TLS 1.2 and 1.3, protocol alerts for TLS 1.0 and 1.1,
+redirects and invalid hosts. Verified live renewal, rejection of an
+unreadable version by nginx -t, automatic recovery and explicit rollback.
+Chromium 156 rejected the CA in a clean home and passed the WSS and CSV
+exercise with isolated NSS trust. Custom port 18443 and HTTP restoration
+were exercised with the same Streamlit source and dependencies temporarily
+mounted in a Python container while recovering build space. Default HTTPS
+and the browser exercise were repeated with the standard dashboard image.
+
+The constrained VFS workspace did not accommodate the complete simultaneous
+stack. The full database integration, backup/restore, outage and recreation
+sequence and hosted Docker CI remain unverified here. CI retains those
+checks and adds the TLS stage to the existing test job. Developer CA
+passphrase prompts were not exercised in the disposable automated run.
